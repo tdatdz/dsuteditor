@@ -99,6 +99,7 @@ class OcrRecogniser:
             use_textline_orientation=False,
             text_rec_score_thresh=0,
             device=device,
+            enable_mkldnn=False,
         )
         if model_config.DET_MODEL_NAME:
             kwargs['text_detection_model_name'] = model_config.DET_MODEL_NAME

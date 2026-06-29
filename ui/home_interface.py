@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import cv2
 import threading
 import multiprocessing
@@ -361,7 +362,17 @@ class HomeInterface(QWidget):
                                 options[key] = value
                             # 清理缓存, 使用动态路径
                             task.output_path = None
-                            output_path = task.output_path
+                            
+                            from datetime import datetime
+                            base_dir = "D:\\dat\\appGITHUB\\video-subtitle-extractor\\output" if not config.saveDirectory.value else config.saveDirectory.value
+                            now_str = datetime.now().strftime("%d.%m.%Y_%H.%M")
+                            save_directory = os.path.abspath(os.path.join(base_dir, now_str))
+                            if not os.path.exists(save_directory):
+                                os.makedirs(save_directory)
+                                
+                            output_path = os.path.abspath(os.path.join(save_directory, f'{Path(task.path).stem}.srt'))
+                            task.output_path = output_path
+                            
                             process = self.run_subtitle_extractor_process(task.path, output_path, options)
                             
                             # 更新任务状态为已完成

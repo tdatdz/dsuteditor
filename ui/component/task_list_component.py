@@ -41,7 +41,7 @@ class Task:
         """获取输出路径"""
         if self._output_path is not None:
             return self._output_path
-        save_directory = os.path.dirname(self.path) if not config.saveDirectory.value else config.saveDirectory.value
+        save_directory = "D:\\dat\\appGITHUB\\video-subtitle-extractor\\output" if not config.saveDirectory.value else config.saveDirectory.value
         output_path = os.path.abspath(os.path.join(save_directory, f'{Path(self.path).stem}.srt'))
         return output_path
 

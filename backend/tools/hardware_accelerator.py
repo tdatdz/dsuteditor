@@ -24,12 +24,8 @@ class HardwareAccelerator:
         self.check_onnx()
 
     def check_paddle(self):
-        # 如果paddlepaddle编译了gpu的版本
-        if paddle.is_compiled_with_cuda():
-        # 查看是否有可用的gpu
-            if len(paddle.static.cuda_places()) > 0:
-                # 如果有GPU则使用GPU
-                self.__cuda = True
+        # Force __cuda to False to prevent paddlepaddle-gpu 2.6.2 segfault
+        self.__cuda = False
 
     def check_onnx(self):
         if self.__cuda:
