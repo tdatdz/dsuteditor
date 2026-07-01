@@ -1,7 +1,6 @@
 import os
 from backend.config import *
 import importlib
-from paddleocr import PaddleOCR
 from backend.tools.hardware_accelerator import HardwareAccelerator
 from backend.tools.paddle_model_config import PaddleModelConfig
 
@@ -83,6 +82,7 @@ class OcrRecogniser:
         return sorted_dt_box, sorted_rec_res
 
     def init_model(self):
+        from paddleocr import PaddleOCR
         model_config = PaddleModelConfig(self.hardware_accelerator)
 
         # PaddleOCR 3.x 使用 device 参数替代 use_gpu

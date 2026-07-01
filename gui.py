@@ -9,6 +9,7 @@
 
 import sys
 import os
+os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 import configparser
 import cv2
 import multiprocessing

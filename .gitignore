@@ -365,3 +365,18 @@ $RECYCLE.BIN/
 /.claude/
 /installer_output/
 /entitlements.plist
+
+# Local GPU/cache/temp artifacts
+.venv-gpu/
+pip-cache/
+tmp/
+hf-cache/
+paddle-cache/
+
+# Local test/debug scripts
+run_gpu_test.py
+run_full_gpu_test.py
+
+# Optional OCR outputs from tests
+test/*.srt
+test/*.txt

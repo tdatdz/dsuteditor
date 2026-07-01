@@ -1061,7 +1061,15 @@ class SubtitleExtractor:
         Args:
             *args: 要输出的内容，多个参数将用空格连接
         """
-        print(*args)
+        try:
+            print(*args)
+        except UnicodeEncodeError:
+            try:
+                # Fallback print
+                safe_args = [str(arg).encode('utf-8', 'replace').decode('utf-8', 'replace') for arg in args]
+                print("Unicode text (unprintable in this console)", safe_args)
+            except Exception:
+                pass
 
     def add_progress_listener(self, listener):
         """
@@ -1093,7 +1101,7 @@ class SubtitleExtractor:
             except Exception as e:
                 traceback.print_exc()
 
-    def manage_process(pid):
+    def manage_process(self, pid):
         pass
 
 if __name__ == '__main__':

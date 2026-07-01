@@ -1,5 +1,7 @@
 from backend.config import tr
-import paddle
+import subprocess
+import sys
+import os
 
 class HardwareAccelerator:
 
@@ -24,8 +26,18 @@ class HardwareAccelerator:
         self.check_onnx()
 
     def check_paddle(self):
-        # Force __cuda to False to prevent paddlepaddle-gpu 2.6.2 segfault
-        self.__cuda = False
+        """Check Paddle GPU using a subprocess to prevent crashes"""
+        script = "import paddle; print('CUDA_TRUE') if paddle.is_compiled_with_cuda() and paddle.device.get_device() != 'cpu' else print('CUDA_FALSE')"
+        try:
+            # We must use sys.executable to ensure we use the current virtualenv Python
+            result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=10)
+            if "CUDA_TRUE" in result.stdout:
+                self.__cuda = True
+            else:
+                self.__cuda = False
+        except Exception as e:
+            print("Failed to detect Paddle GPU:", e)
+            self.__cuda = False
 
     def check_onnx(self):
         if self.__cuda:
@@ -84,7 +96,3 @@ class HardwareAccelerator:
     
     def set_enabled(self, enable):
         self.__enabled = enable
-
-        
-
-    
