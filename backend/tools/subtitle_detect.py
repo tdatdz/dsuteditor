@@ -19,6 +19,8 @@ class SubtitleDetect:
         model_config = PaddleModelConfig(hardware_accelerator)
         # 使用 TextDetection 公开 API（PaddleOCR 3.x）
         kwargs = {'model_dir': model_config.DET_MODEL_PATH}
+        if hardware_accelerator.has_cuda():
+            kwargs['device'] = 'gpu:0'
         if model_config.DET_MODEL_NAME:
             kwargs['model_name'] = model_config.DET_MODEL_NAME
         self.text_detector = TextDetection(**kwargs)

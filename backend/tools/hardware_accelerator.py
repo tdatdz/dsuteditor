@@ -27,7 +27,7 @@ class HardwareAccelerator:
 
     def check_paddle(self):
         """Check Paddle GPU using a subprocess to prevent crashes"""
-        script = "import paddle; print('CUDA_TRUE') if paddle.is_compiled_with_cuda() and paddle.device.get_device() != 'cpu' else print('CUDA_FALSE')"
+        script = "import paddle; print('CUDA_TRUE') if paddle.is_compiled_with_cuda() and paddle.device.cuda.device_count() > 0 else print('CUDA_FALSE')"
         try:
             # We must use sys.executable to ensure we use the current virtualenv Python
             result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=10)
