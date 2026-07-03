@@ -16,42 +16,122 @@ import multiprocessing
 from PySide6.QtCore import Qt, QTimer
 from PySide6 import QtCore, QtWidgets, QtGui
 from PySide6.QtWidgets import QApplication, QWidget
-from qfluentwidgets import (FluentWindow, PushButton, Slider, ProgressBar, PlainTextEdit,
+from qfluentwidgets import (MSFluentWindow, PushButton, Slider, ProgressBar, PlainTextEdit,
                           setTheme, Theme, FluentIcon, CardWidget, SettingCardGroup,
                           ComboBoxSettingCard, SwitchSettingCard, setThemeColor, OptionsConfigItem,
                           OptionsValidator, SubtitleLabel, HollowHandleStyle, qconfig, ConfigItem, QConfig,
-                          NavigationWidget, NavigationItemPosition, isDarkTheme, InfoBar)
+                          NavigationWidget, NavigationItemPosition, isDarkTheme, InfoBar,
+                          SegmentedWidget)
 
 from qframelesswindow.utils import getSystemAccentColor
-from backend.config import config, tr, VERSION
+from backend.config import APP_ROOT, config, tr, VERSION
 from backend.tools.theme_listener import SystemThemeListener
 from backend.tools.process_manager import ProcessManager
 from ui.advanced_setting_interface import AdvancedSettingInterface
+from ui.home_editor_interface import HomeEditorInterface
 from ui.home_interface import HomeInterface
 from ui.timeline_sync_interface import TimelineSyncInterface
 
 
-class SubtitleExtractorGUI(FluentWindow): 
+class ImDsutApp(MSFluentWindow):
     def __init__(self):
         super().__init__()
         # 禁用云母效果
         self.setMicaEffectEnabled(False)
-        # 设置深色主题并跟随系统主题色
-        # setTheme(Theme.LIGHT)
-        # setThemeColor(getSystemAccentColor(), save=True)
 
-        # 初始化系统主题监听器并连接信号
-        # self.themeListener = SystemThemeListener(self)
-        # self.themeListener.start()
-        # 任何尺寸下都悬浮展开, 防止窗口撑大
-        self.navigationInterface.panel.minimumExpandWidth = 999999
-        # 设置窗口图标
-        self.setWindowIcon(QtGui.QIcon("design/vse.ico"))
-        self.setWindowTitle(tr['SubtitleExtractorGUI']['Title'] + " v" + VERSION)
+        self._ui_settings = QtCore.QSettings("ImDsut", "VideoEditor")
+        self._dark_mode = (
+            str(self._ui_settings.value("ui/theme", "dark")) != "light"
+        )
+        setTheme(Theme.DARK if self._dark_mode else Theme.LIGHT)
+        setThemeColor("#21b8ca")
+
+        self.setMinimumSize(1080, 700)
+        self.setWindowTitle("I'm Dsut · Video Editor v" + VERSION)
+        self._build_top_shell()
+
         # 创建界面布局
         self._create_layout()
         self._connectSignalToSlot()
         self._lazy_check_update()
+
+    def _build_top_shell(self):
+        """Replace the library's vertical rail with the product's top navigation."""
+        self.hBoxLayout.removeWidget(self.navigationInterface)
+        self.hBoxLayout.removeWidget(self.stackedWidget)
+        self.navigationInterface.hide()
+
+        shell = QtWidgets.QWidget(self)
+        shell_layout = QtWidgets.QVBoxLayout(shell)
+        shell_layout.setContentsMargins(0, 0, 0, 0)
+        shell_layout.setSpacing(0)
+
+        top_bar = QtWidgets.QWidget(shell)
+        self._top_bar = top_bar
+        top_bar.setFixedHeight(58)
+        top_layout = QtWidgets.QHBoxLayout(top_bar)
+        top_layout.setContentsMargins(20, 0, 20, 0)
+        top_layout.setSpacing(18)
+
+        logo = QtWidgets.QLabel("I’M DSUT")
+        self._shell_logo = logo
+        self.topNavigation = SegmentedWidget(top_bar)
+        self.themeButton = PushButton()
+        self.themeButton.setFixedWidth(112)
+        self.themeButton.clicked.connect(self._toggle_theme)
+        ffmpeg_status = QtWidgets.QLabel("●  FFmpeg sẵn sàng")
+        self._ffmpeg_status = ffmpeg_status
+        ocr_status = QtWidgets.QLabel("OCR tách biệt")
+        self._ocr_status = ocr_status
+
+        top_layout.addWidget(logo)
+        top_layout.addWidget(self.topNavigation)
+        top_layout.addStretch()
+        top_layout.addWidget(self.themeButton)
+        top_layout.addWidget(ffmpeg_status)
+        top_layout.addWidget(ocr_status)
+        shell_layout.addWidget(top_bar)
+        shell_layout.addWidget(self.stackedWidget, 1)
+
+        self.hBoxLayout.setContentsMargins(0, 48, 0, 0)
+        self.hBoxLayout.addWidget(shell, 1)
+        self._shell = shell
+        self._apply_shell_theme()
+
+    def _toggle_theme(self):
+        self._dark_mode = not self._dark_mode
+        self._ui_settings.setValue(
+            "ui/theme", "dark" if self._dark_mode else "light"
+        )
+        setTheme(Theme.DARK if self._dark_mode else Theme.LIGHT)
+        self._apply_shell_theme()
+        if hasattr(self, "homeEditorInterface"):
+            self.homeEditorInterface.apply_theme(self._dark_mode)
+        if hasattr(self, "homeInterface"):
+            self.homeInterface.apply_theme(self._dark_mode)
+
+    def _apply_shell_theme(self):
+        dark = self._dark_mode
+        self._top_bar.setStyleSheet(
+            "background:#0a0f17; border-bottom:1px solid #223044;"
+            if dark
+            else "background:#f7fafc; border-bottom:1px solid #cad5e2;"
+        )
+        self._shell_logo.setStyleSheet(
+            "font-size:18px; font-weight:800; letter-spacing:1px;"
+            f"color:{'#f2f7fb' if dark else '#172333'};"
+        )
+        self.themeButton.setText("Chế độ sáng" if dark else "Chế độ tối")
+        self._ffmpeg_status.setStyleSheet(
+            "font-size:11px; color:#1b9b72;"
+            f"background:{'#10231f' if dark else '#e7f8f1'};"
+            "border:1px solid #39a985; border-radius:10px; padding:4px 9px;"
+        )
+        self._ocr_status.setStyleSheet(
+            f"font-size:11px; color:{'#8ca0b6' if dark else '#52667b'};"
+            f"background:{'#111925' if dark else '#edf3f8'};"
+            "border:1px solid #8a9bae; border-radius:10px; padding:4px 9px;"
+        )
 
     def _lazy_check_update(self):
         """ 延迟检查更新 """
@@ -76,20 +156,54 @@ class SubtitleExtractorGUI(FluentWindow):
 
     def _create_layout(self):
         # 创建主页面和高级设置页面
+        self.homeEditorInterface = HomeEditorInterface(self)
+        self.homeEditorInterface.setObjectName("HomeEditorInterface")
+
         self.homeInterface = HomeInterface(self)
         self.homeInterface.setObjectName("HomeInterface")
+
         self.timelineSyncInterface = TimelineSyncInterface(self)
         self.timelineSyncInterface.setObjectName("TimelineSyncInterface")
+
         self.advancedSettingInterface = AdvancedSettingInterface(self)
         self.advancedSettingInterface.setObjectName("AdvancedSettingInterface")
-        
+
         # 添加到主窗口作为子界面
-        self.addSubInterface(self.homeInterface,FluentIcon.HOME, tr['SubtitleExtractorGUI']['Title'])
-        self.addSubInterface(self.timelineSyncInterface,FluentIcon.FONT, tr['TimelineSync']['Title'])
-        self.addSubInterface(self.advancedSettingInterface, FluentIcon.SETTING, tr['Setting']['AdvancedSetting'], NavigationItemPosition.BOTTOM)
+        self.addSubInterface(self.homeEditorInterface, FluentIcon.HOME, "Menu")
+        self.addSubInterface(self.homeInterface, FluentIcon.SEARCH, "Video OCR")
+        self.addSubInterface(self.timelineSyncInterface, FluentIcon.FONT, "Đồng bộ phụ đề")
+        self.addSubInterface(
+            self.advancedSettingInterface,
+            FluentIcon.SETTING,
+            "Cài đặt",
+            NavigationItemPosition.BOTTOM,
+        )
+        interfaces = (
+            (self.homeEditorInterface, "Menu"),
+            (self.homeInterface, "Video OCR"),
+            (self.timelineSyncInterface, "Đồng bộ phụ đề"),
+            (self.advancedSettingInterface, "Cài đặt"),
+        )
+        for interface, title in interfaces:
+            self.topNavigation.addItem(
+                interface.objectName(),
+                title,
+                onClick=lambda _checked=False, target=interface: self.switchTo(
+                    target
+                ),
+            )
+        for item in self.topNavigation.items.values():
+            item.setFixedHeight(44)
+        self.topNavigation.setCurrentItem(self.homeEditorInterface.objectName())
+        self.homeEditorInterface.apply_theme(self._dark_mode)
+        self.homeInterface.apply_theme(self._dark_mode)
 
     def switchTo(self, interface: QWidget):
         super().switchTo(interface)
+        if hasattr(self, "topNavigation"):
+            self.topNavigation.setCurrentItem(interface.objectName())
+        if interface == self.homeEditorInterface:
+            QTimer.singleShot(0, self.homeEditorInterface.on_activated)
         if interface == self.advancedSettingInterface:
             QTimer.singleShot(222, lambda: self.advancedSettingInterface.macos_scrollarea_issue_workaround())
             # try again
@@ -102,6 +216,7 @@ class SubtitleExtractorGUI(FluentWindow):
         # self.themeListener.terminate()
         # self.themeListener.deleteLater()
         ProcessManager().instance().terminate_all()
+        self.homeEditorInterface.shutdown()
         super().closeEvent(event)
 
     def _onThemeChangedFinished(self):
@@ -171,22 +286,61 @@ class SubtitleExtractorGUI(FluentWindow):
             super().keyPressEvent(event)
 
 
-if __name__ == '__main__':
+SubtitleExtractorGUI = ImDsutApp
+_headless_log_stream = None
+
+
+def _configure_headless_logging():
+    """Give pythonw/PyInstaller windowless builds a persistent error stream."""
+    global _headless_log_stream
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+
+    log_path = os.environ.get(
+        "IMDSUT_LOG_FILE",
+        os.path.join(APP_ROOT, "logs", "app.log"),
+    )
+    log_path = os.path.abspath(log_path)
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    _headless_log_stream = open(
+        log_path,
+        "a",
+        encoding="utf-8",
+        buffering=1,
+    )
+    if sys.stdout is None:
+        sys.stdout = _headless_log_stream
+    if sys.stderr is None:
+        sys.stderr = _headless_log_stream
+
+
+def main():
+    """Start the desktop application from source or a packaged executable."""
+    _configure_headless_logging()
     multiprocessing.freeze_support()
-    multiprocessing.set_start_method("spawn")
+    try:
+        multiprocessing.set_start_method("spawn")
+    except RuntimeError:
+        pass
+
     QApplication.setHighDpiScaleFactorRoundingPolicy(
-    Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
-    app = QtWidgets.QApplication(sys.argv)
-    app.setAttribute(Qt.AA_DontCreateNativeWidgetSiblings)
-    window = SubtitleExtractorGUI()
-    # 先设置透明, 再显示, 否则会有闪烁的效果
-    window.setWindowOpacity(0.0)
-    window.show()
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+
+    app = QApplication(sys.argv)
+
+    default_font = QtGui.QFont("Segoe UI", 10)
+    app.setFont(default_font)
+
+    # 启动进程管理器
+    ProcessManager().instance()
+
+    window = ImDsutApp()
     window.load_window_position()
-    # 使用动画效果逐渐显示窗口
-    animation = QtCore.QPropertyAnimation(window, b"windowOpacity")
-    animation.setDuration(300)  # 300毫秒的动画
-    animation.setStartValue(0.0)
-    animation.setEndValue(1.0)
-    animation.start()
-    app.exec()
+    window.show()
+    if os.environ.get("IMDSUT_SMOKE_TEST") == "1":
+        QtCore.QTimer.singleShot(1200, app.quit)
+    return app.exec()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

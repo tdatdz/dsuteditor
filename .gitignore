@@ -362,12 +362,16 @@ $RECYCLE.BIN/
 /subtitle.ini
 /backend/models/**/*.onnx
 /config/config.json
+/.env
 /.claude/
 /installer_output/
 /entitlements.plist
 
 # Local GPU/cache/temp artifacts
 .venv-gpu/
+.runtime/
+logs/
+*.log
 pip-cache/
 tmp/
 hf-cache/

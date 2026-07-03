@@ -131,15 +131,15 @@ tr = configparser.ConfigParser()
 TRANSLATION_FILE = os.path.join(BASE_DIR, 'interface', f"{config.interface.value}.ini")
 tr.read(TRANSLATION_FILE, encoding='utf-8')
 
-os.environ['KMP_DUPLICATE_LIB_OK'] = 'True'
-os.environ['FLAGS_use_mkldnn'] = '0'
-os.environ['PADDLE_PDX_ENABLE_MKLDNN_BYDEFAULT'] = '0'
-os.environ['PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK'] = 'True'
-os.environ['PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION'] = 'python'
+os.environ.setdefault('KMP_DUPLICATE_LIB_OK', 'True')
+os.environ.setdefault('FLAGS_use_mkldnn', '0')
+os.environ.setdefault('PADDLE_PDX_ENABLE_MKLDNN_BYDEFAULT', '0')
+os.environ.setdefault('PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK', 'True')
+os.environ.setdefault('PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION', 'python')
 
-# Redirect model cache to app_root/models
-os.environ['PADDLEX_HOME'] = os.path.join(APP_ROOT, 'models', '.paddlex')
-os.environ['HF_HOME'] = os.path.join(APP_ROOT, 'models', '.huggingface')
+# Respect launcher/packager overrides while keeping source-run defaults local.
+os.environ.setdefault('PADDLEX_HOME', os.path.join(APP_ROOT, 'models', '.paddlex'))
+os.environ.setdefault('HF_HOME', os.path.join(APP_ROOT, 'models', '.huggingface'))
 
 # Prepend bundled FFmpeg to PATH
 BUNDLED_FFMPEG = os.path.join(APP_ROOT, 'ffmpeg', 'bin')

@@ -6,7 +6,7 @@ import multiprocessing
 import time
 import traceback
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout
-from PySide6.QtCore import Slot, QRect, Signal
+from PySide6.QtCore import Slot, QRect, Signal, QTimer
 from PySide6.QtGui import QTextCharFormat, QColor
 from PySide6 import QtWidgets
 from qfluentwidgets import (PushButton, CardWidget, PlainTextEdit, FluentIcon)
@@ -14,7 +14,7 @@ from ui.setting_interface import SettingInterface
 from ui.component.video_display_component import VideoDisplayComponent
 from ui.component.task_list_component import TaskListComponent, TaskStatus, TaskOptions
 from ui.icon.my_fluent_icon import MyFluentIcon
-from backend.config import config, tr
+from backend.config import APP_ROOT, config, tr
 from backend.tools.subtitle_extractor_remote_call import SubtitleExtractorRemoteCall
 from backend.tools.process_manager import ProcessManager
 
@@ -39,6 +39,9 @@ class HomeInterface(QWidget):
         self.running_task = False
         self.running_process = None
         self.running_sub_process_pids = []
+        self._preview_playing = False
+        self._preview_timer = QTimer(self)
+        self._preview_timer.timeout.connect(self._play_next_frame)
         
         # 当前正在处理的任务索引
         self.current_processing_task_index = -1
@@ -47,17 +50,43 @@ class HomeInterface(QWidget):
         self.progress_signal.connect(self.update_progress)
         self.append_log_signal.connect(self.append_log)
         self.task_error_signal.connect(self.on_task_error)
-        print(tr['Main']['AcceleratorWarning'])
+        try:
+            print(tr['Main']['AcceleratorWarning'])
+        except UnicodeEncodeError:
+            pass
 
     def __init_widgets(self):
         """创建主页面"""
-        main_layout = QHBoxLayout(self)
-        main_layout.setSpacing(8)
-        main_layout.setContentsMargins(16, 16, 16, 16)
+        root_layout = QVBoxLayout(self)
+        root_layout.setSpacing(10)
+        root_layout.setContentsMargins(16, 12, 16, 14)
+
+        self._page_header = QWidget(self)
+        self._page_header.setObjectName("ocrPageHeader")
+        header_layout = QVBoxLayout(self._page_header)
+        header_layout.setContentsMargins(14, 9, 14, 9)
+        header_layout.setSpacing(2)
+        self._page_title = QtWidgets.QLabel("I’M DSUT  /  VIDEO OCR")
+        self._page_title.setObjectName("ocrPageTitle")
+        self._page_hint = QtWidgets.QLabel(
+            "Trích xuất phụ đề trực tiếp từ hình ảnh video · chọn vùng, cấu hình OCR và xử lý theo hàng đợi"
+        )
+        self._page_hint.setObjectName("ocrPageHint")
+        header_layout.addWidget(self._page_title)
+        header_layout.addWidget(self._page_hint)
+        root_layout.addWidget(self._page_header)
+
+        main_layout = QHBoxLayout()
+        main_layout.setSpacing(10)
+        root_layout.addLayout(main_layout, 1)
 
         # 左侧视频区域
         left_layout = QVBoxLayout()
-        left_layout.setSpacing(8)
+        left_layout.setSpacing(7)
+
+        preview_title = QtWidgets.QLabel("KHUNG HÌNH & VÙNG NHẬN DIỆN")
+        preview_title.setObjectName("ocrSectionTitle")
+        left_layout.addWidget(preview_title)
         
         # 创建视频显示组件
         self.video_display_component = VideoDisplayComponent(self)
@@ -69,6 +98,31 @@ class HomeInterface(QWidget):
         self.video_display = self.video_display_component.video_display
         self.video_slider = self.video_display_component.video_slider
         self.video_slider.valueChanged.connect(self.slider_changed)
+        self.video_slider.sliderPressed.connect(self._pause_preview)
+
+        playback_row = QHBoxLayout()
+        playback_row.setContentsMargins(0, 0, 0, 0)
+        playback_row.setSpacing(7)
+        playback_row.addStretch()
+        self.preview_back_button = PushButton("−5 giây")
+        self.preview_back_button.clicked.connect(
+            lambda: self._seek_preview_seconds(-5)
+        )
+        self.preview_play_button = PushButton("Phát")
+        self.preview_play_button.setIcon(FluentIcon.PLAY)
+        self.preview_play_button.clicked.connect(self._toggle_preview_playback)
+        self.preview_forward_button = PushButton("+5 giây")
+        self.preview_forward_button.clicked.connect(
+            lambda: self._seek_preview_seconds(5)
+        )
+        self.preview_time_label = QtWidgets.QLabel("00:00 / 00:00")
+        self.preview_time_label.setMinimumWidth(105)
+        playback_row.addWidget(self.preview_back_button)
+        playback_row.addWidget(self.preview_play_button)
+        playback_row.addWidget(self.preview_forward_button)
+        playback_row.addWidget(self.preview_time_label)
+        playback_row.addStretch()
+        left_layout.addLayout(playback_row)
         
         # 输出文本区域
         self.output_text = PlainTextEdit()
@@ -79,8 +133,12 @@ class HomeInterface(QWidget):
         self.output_text.verticalScrollBar().valueChanged.connect(self.on_scroll_change)
         
         output_container = CardWidget(self)
+        output_container.setObjectName("ocrOutputCard")
         output_layout = QVBoxLayout()
-        output_layout.setContentsMargins(0, 0, 0, 0)
+        output_layout.setContentsMargins(10, 8, 10, 10)
+        output_title = QtWidgets.QLabel("NHẬT KÝ OCR")
+        output_title.setObjectName("ocrSectionTitle")
+        output_layout.addWidget(output_title)
         output_layout.addWidget(self.output_text)
         output_container.setLayout(output_layout)
         left_layout.addWidget(output_container)
@@ -89,37 +147,67 @@ class HomeInterface(QWidget):
 
         # 右侧设置区域
         right_layout = QVBoxLayout()
-        right_layout.setSpacing(10)
+        right_layout.setSpacing(8)
 
         # 设置容器
         settings_container = CardWidget(self)
-        settings_container.setLayout(SettingInterface(settings_container))
+        self._settings_container = settings_container
+        settings_container.setObjectName("ocrSettingsCard")
+        settings_outer = QVBoxLayout(settings_container)
+        settings_outer.setContentsMargins(10, 8, 10, 10)
+        settings_outer.setSpacing(5)
+        settings_title = QtWidgets.QLabel("THIẾT LẬP NHẬN DIỆN")
+        settings_title.setObjectName("ocrSectionTitle")
+        settings_outer.addWidget(settings_title)
+        settings_content = QWidget(settings_container)
+        settings_content.setLayout(SettingInterface(settings_content))
+        settings_outer.addWidget(settings_content)
         right_layout.addWidget(settings_container)
         
         # 添加任务列表容器
         task_list_container = CardWidget(self)
+        self._task_list_container = task_list_container
+        task_list_container.setObjectName("ocrTaskCard")
         task_list_layout = QHBoxLayout()
-        task_list_layout.setContentsMargins(0, 0, 0, 0)
+        task_list_layout.setContentsMargins(10, 8, 10, 8)
         task_list_layout.setSpacing(0)
+        task_column = QVBoxLayout()
+        task_column.setSpacing(5)
+        task_title = QtWidgets.QLabel("HÀNG ĐỢI XỬ LÝ")
+        task_title.setObjectName("ocrSectionTitle")
+        task_column.addWidget(task_title)
         self.task_list_component = TaskListComponent(self)
         self.task_list_component.task_selected.connect(self.on_task_selected)
         self.task_list_component.task_deleted.connect(self.on_task_deleted)
-        task_list_layout.addWidget(self.task_list_component)
+        task_column.addWidget(self.task_list_component, 1)
+        task_list_layout.addLayout(task_column)
         task_list_container.setLayout(task_list_layout)
         right_layout.addWidget(task_list_container, 1)  # 占满剩余空间
         
         # 操作按钮容器
         button_container = CardWidget(self)
+        self._button_container = button_container
+        button_container.setObjectName("ocrActionCard")
         button_layout = QHBoxLayout()
-        button_layout.setContentsMargins(16, 16, 16, 16)
+        button_layout.setContentsMargins(12, 10, 12, 10)
         button_layout.setSpacing(8)
         
-        self.file_button = PushButton(tr['SubtitleExtractorGUI']['Open'], self)
+        self.file_button = PushButton("Thêm video", self)
         self.file_button.setIcon(FluentIcon.FOLDER)
         self.file_button.clicked.connect(self.open_file)
         button_layout.addWidget(self.file_button)
+
+        self.edit_area_button = PushButton("Sửa vùng OCR", self)
+        self.edit_area_button.setIcon(FluentIcon.EDIT)
+        self.edit_area_button.clicked.connect(self._edit_selected_region)
+        button_layout.addWidget(self.edit_area_button)
+
+        self.delete_task_button = PushButton("Xóa", self)
+        self.delete_task_button.setIcon(FluentIcon.DELETE)
+        self.delete_task_button.clicked.connect(self._delete_selected_task)
+        button_layout.addWidget(self.delete_task_button)
         
-        self.run_button = PushButton(tr['SubtitleExtractorGUI']['Run'], self)
+        self.run_button = PushButton("Chạy hàng đợi", self)
         self.run_button.setIcon(FluentIcon.PLAY)
         self.run_button.clicked.connect(self.run_button_clicked)
         button_layout.addWidget(self.run_button)
@@ -130,11 +218,91 @@ class HomeInterface(QWidget):
         self.stop_button.clicked.connect(self.stop_button_clicked)
         
         button_layout.addWidget(self.stop_button)
+        button_layout.addStretch()
+        self.task_list_component.table.itemSelectionChanged.connect(
+            self._refresh_action_state
+        )
+        self._refresh_action_state()
         
         button_container.setLayout(button_layout)
         right_layout.addWidget(button_container)
 
         main_layout.addLayout(right_layout, 1)
+        self._surface_widgets = (
+            output_container,
+            settings_container,
+            task_list_container,
+            button_container,
+        )
+        self._ocr_section_labels = (
+            preview_title,
+            output_title,
+            settings_title,
+            task_title,
+        )
+
+    def apply_theme(self, dark: bool):
+        background = "#0b111a" if dark else "#eef3f8"
+        surface = "#101925" if dark else "#ffffff"
+        elevated = "#142131" if dark else "#e8f0f7"
+        border = "#2a3a4e" if dark else "#c5d1dd"
+        text = "#edf5fc" if dark else "#172333"
+        muted = "#8fa2b7" if dark else "#52677b"
+        self.setStyleSheet(
+            f"#HomeInterface {{ background:{background}; }}"
+            f"#ocrPageHeader {{ background:{surface}; border:1px solid {border};"
+            "border-left:4px solid #28bfd2; border-radius:8px; }}"
+            f"QLabel#ocrPageTitle {{ color:{text}; background:transparent;"
+            "font-size:15px; font-weight:800; }}"
+            f"QLabel#ocrPageHint {{ color:{muted}; background:transparent;"
+            "font-size:11px; }}"
+            f"QLabel#ocrSectionTitle {{ color:{text}; background:{elevated};"
+            "border-left:3px solid #28bfd2; border-radius:4px;"
+            "padding:5px 8px; font-size:11px; font-weight:800; }}"
+        )
+        self._page_header.setStyleSheet(
+            f"background:{surface}; border:1px solid {border};"
+            "border-left:4px solid #28bfd2; border-radius:8px;"
+        )
+        self._page_title.setStyleSheet(
+            f"color:{text}; background:transparent;"
+            "font-size:15px; font-weight:800;"
+        )
+        self._page_hint.setStyleSheet(
+            f"color:{muted}; background:transparent; font-size:11px;"
+        )
+        for label in getattr(self, "_ocr_section_labels", ()):
+            label.setStyleSheet(
+                f"color:{text}; background:{elevated};"
+                "border-left:3px solid #28bfd2; border-radius:4px;"
+                "padding:5px 8px; font-size:11px; font-weight:800;"
+            )
+        surface_style = (
+            f"background:{surface}; border:1px solid {border}; border-radius:8px;"
+        )
+        for widget in getattr(self, "_surface_widgets", ()):
+            widget.setStyleSheet(
+                f"#{widget.objectName()} {{ {surface_style} }}"
+            )
+        self.output_text.setStyleSheet(
+            f"QPlainTextEdit {{ background:{'#080d14' if dark else '#f8fbfd'};"
+            f"color:{text}; border:1px solid {border}; border-radius:6px;"
+            "font:11px Consolas; padding:5px; }}"
+        )
+        if hasattr(self, "task_list_component"):
+            self.task_list_component.setStyleSheet(
+                f"QWidget {{ color:{text}; }}"
+                f"QTableView {{ background:{surface}; color:{text};"
+                f"alternate-background-color:{elevated}; gridline-color:{border};"
+                f"border:1px solid {border}; }}"
+                f"QHeaderView::section {{ background:{elevated}; color:{text};"
+                f"border:0; border-right:1px solid {border}; padding:5px; }}"
+            )
+        if hasattr(self, "_settings_container"):
+            self._settings_container.setStyleSheet(
+                f"#ocrSettingsCard {{ {surface_style} }}"
+                + f" QLabel {{ color:{text}; background:transparent; }}"
+            )
     
     def on_scroll_change(self, value):
         """监控滚动条位置变化"""
@@ -364,7 +532,10 @@ class HomeInterface(QWidget):
                             task.output_path = None
                             
                             from datetime import datetime
-                            base_dir = "D:\\dat\\appGITHUB\\video-subtitle-extractor\\output" if not config.saveDirectory.value else config.saveDirectory.value
+                            base_dir = (
+                                config.saveDirectory.value
+                                or os.path.join(APP_ROOT, "output")
+                            )
                             now_str = datetime.now().strftime("%d.%m.%Y_%H.%M")
                             save_directory = os.path.abspath(os.path.join(base_dir, now_str))
                             if not os.path.exists(save_directory):
@@ -635,4 +806,3 @@ class HomeInterface(QWidget):
         except Exception as e:
             print(f"Error during close window:", e)
         super().closeEvent(event)
-    

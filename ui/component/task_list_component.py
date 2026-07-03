@@ -10,7 +10,7 @@ from qfluentwidgets import TableWidget, InfoBar, RoundMenu
 from PySide6.QtGui import QAction, QColor, QBrush
 from showinfm import show_in_file_manager
 
-from backend.config import config, tr
+from backend.config import APP_ROOT, config, tr
 
 @unique
 class TaskStatus(Enum):
@@ -41,7 +41,10 @@ class Task:
         """获取输出路径"""
         if self._output_path is not None:
             return self._output_path
-        save_directory = "D:\\dat\\appGITHUB\\video-subtitle-extractor\\output" if not config.saveDirectory.value else config.saveDirectory.value
+        save_directory = (
+            config.saveDirectory.value
+            or os.path.join(APP_ROOT, "output")
+        )
         output_path = os.path.abspath(os.path.join(save_directory, f'{Path(self.path).stem}.srt'))
         return output_path
 
