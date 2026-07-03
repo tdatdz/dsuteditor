@@ -96,3 +96,7 @@ class HomeEditorInterface(QWidget):
 
     def on_activated(self) -> None:
         self.sidebar.verticalScrollBar().setValue(0)
+
+    def apply_subtitle(self, path: str) -> None:
+        self.sidebar.text_card._apply_subtitle_path(path)
+        self._state.state_changed.emit()

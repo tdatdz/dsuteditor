@@ -30,6 +30,7 @@ from backend.tools.process_manager import ProcessManager
 from ui.advanced_setting_interface import AdvancedSettingInterface
 from ui.home_editor_interface import HomeEditorInterface
 from ui.home_interface import HomeInterface
+from ui.gemini_subtitle_interface import GeminiSubtitleInterface
 from ui.timeline_sync_interface import TimelineSyncInterface
 
 
@@ -109,6 +110,8 @@ class ImDsutApp(MSFluentWindow):
             self.homeEditorInterface.apply_theme(self._dark_mode)
         if hasattr(self, "homeInterface"):
             self.homeInterface.apply_theme(self._dark_mode)
+        if hasattr(self, "geminiSubtitleInterface"):
+            self.geminiSubtitleInterface.apply_theme(self._dark_mode)
 
     def _apply_shell_theme(self):
         dark = self._dark_mode
@@ -161,6 +164,15 @@ class ImDsutApp(MSFluentWindow):
 
         self.homeInterface = HomeInterface(self)
         self.homeInterface.setObjectName("HomeInterface")
+        self.homeInterface.subtitle_ready.connect(
+            self._apply_subtitle_to_editor
+        )
+
+        self.geminiSubtitleInterface = GeminiSubtitleInterface(self)
+        self.geminiSubtitleInterface.setObjectName("GeminiSubtitleInterface")
+        self.geminiSubtitleInterface.subtitle_ready.connect(
+            self._apply_subtitle_to_editor
+        )
 
         self.timelineSyncInterface = TimelineSyncInterface(self)
         self.timelineSyncInterface.setObjectName("TimelineSyncInterface")
@@ -171,6 +183,11 @@ class ImDsutApp(MSFluentWindow):
         # 添加到主窗口作为子界面
         self.addSubInterface(self.homeEditorInterface, FluentIcon.HOME, "Menu")
         self.addSubInterface(self.homeInterface, FluentIcon.SEARCH, "Video OCR")
+        self.addSubInterface(
+            self.geminiSubtitleInterface,
+            FluentIcon.ROBOT,
+            "Lấy / dịch SRT/TXT",
+        )
         self.addSubInterface(self.timelineSyncInterface, FluentIcon.FONT, "Đồng bộ phụ đề")
         self.addSubInterface(
             self.advancedSettingInterface,
@@ -181,6 +198,7 @@ class ImDsutApp(MSFluentWindow):
         interfaces = (
             (self.homeEditorInterface, "Menu"),
             (self.homeInterface, "Video OCR"),
+            (self.geminiSubtitleInterface, "Lấy / dịch SRT/TXT"),
             (self.timelineSyncInterface, "Đồng bộ phụ đề"),
             (self.advancedSettingInterface, "Cài đặt"),
         )
@@ -197,6 +215,7 @@ class ImDsutApp(MSFluentWindow):
         self.topNavigation.setCurrentItem(self.homeEditorInterface.objectName())
         self.homeEditorInterface.apply_theme(self._dark_mode)
         self.homeInterface.apply_theme(self._dark_mode)
+        self.geminiSubtitleInterface.apply_theme(self._dark_mode)
 
     def switchTo(self, interface: QWidget):
         super().switchTo(interface)
@@ -208,6 +227,10 @@ class ImDsutApp(MSFluentWindow):
             QTimer.singleShot(222, lambda: self.advancedSettingInterface.macos_scrollarea_issue_workaround())
             # try again
             QTimer.singleShot(666, lambda: self.advancedSettingInterface.macos_scrollarea_issue_workaround())
+
+    def _apply_subtitle_to_editor(self, path: str):
+        self.homeEditorInterface.apply_subtitle(path)
+        self.switchTo(self.homeEditorInterface)
 
     def closeEvent(self, event):
         """程序关闭时保存窗口位置并恢复标准输出和标准错误"""

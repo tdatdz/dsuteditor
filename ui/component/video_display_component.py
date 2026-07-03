@@ -1,7 +1,7 @@
 import sys
 import cv2
 from PySide6.QtWidgets import QWidget, QVBoxLayout
-from PySide6.QtCore import Qt, Signal, QRect, QRectF, QObject, QEvent
+from PySide6.QtCore import Qt, Signal, QRect, QRectF, QEvent
 from PySide6.QtGui import QAction, QShortcut, QCursor
 from PySide6 import QtCore, QtWidgets, QtGui 
 from qfluentwidgets import qconfig, CardWidget, HollowHandleStyle, RoundMenu
@@ -73,7 +73,6 @@ class VideoDisplayComponent(QWidget):
         video_layout = QVBoxLayout()
         video_layout.setSpacing(0)
         video_layout.setContentsMargins(2, 2, 2, 2)
-        video_layout.setAlignment(Qt.AlignCenter)
         
         # 创建内部黑色背景容器
         self.black_container = QWidget(self)
@@ -88,7 +87,6 @@ class VideoDisplayComponent(QWidget):
         black_layout = QVBoxLayout()
         black_layout.setContentsMargins(0, 0, 0, 0)
         black_layout.setSpacing(0)
-        black_layout.setAlignment(Qt.AlignCenter)
         
         # 视频显示标签
         self.video_display = QtWidgets.QLabel()
@@ -98,10 +96,14 @@ class VideoDisplayComponent(QWidget):
             border-top-right-radius: 10px;
             border: 0px solid transparent;
         """)
-        self.video_display.setMinimumSize(self.video_preview_width, self.video_preview_height)
+        self.video_display.setMinimumSize(320, 180)
+        self.video_display.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding,
+            QtWidgets.QSizePolicy.Expanding,
+        )
         
         self.video_display.setMouseTracking(True)
-        self.video_display.setScaledContents(True)
+        self.video_display.setScaledContents(False)
         self.video_display.setAlignment(Qt.AlignCenter)
         self.video_display.mousePressEvent = self.selection_mouse_press
         self.video_display.mouseMoveEvent = self.selection_mouse_move
@@ -109,7 +111,7 @@ class VideoDisplayComponent(QWidget):
         
         # 视频滑块
         self.video_slider = QtWidgets.QSlider(Qt.Horizontal)
-        self.video_slider.setMinimum(1)
+        self.video_slider.setMinimum(0)
         self.video_slider.setFixedHeight(22)
         self.video_slider.setMaximum(100)  # 默认最大值设为100，与进度百分比一致
         self.video_slider.setValue(1)
@@ -129,22 +131,14 @@ class VideoDisplayComponent(QWidget):
         ratio_layout.setContentsMargins(0, 0, 0, 0)
         ratio_layout.addWidget(self.video_display)
 
-        # 设置固定的宽高比
-        ratio_container.setFixedHeight(ratio_container.width() * 9 // 16)
-        ratio_container.setMinimumWidth(self.video_preview_width)
+        ratio_container.setMinimumSize(320, 180)
+        ratio_container.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding,
+            QtWidgets.QSizePolicy.Expanding,
+        )
 
         # 添加到布局
-        black_layout.addWidget(ratio_container)
-
-        # 添加一个事件过滤器来处理大小变化
-        class RatioEventFilter(QObject):
-            def eventFilter(self, obj, event):
-                if event.type() == QEvent.Resize:
-                    obj.setFixedHeight(obj.width() * 9 // 16)
-                return False
-
-        ratio_filter = RatioEventFilter(ratio_container)
-        ratio_container.installEventFilter(ratio_filter)
+        black_layout.addWidget(ratio_container, 1)
 
         # 进度条和滑块容器
         control_container = QWidget(self)
@@ -161,9 +155,9 @@ class VideoDisplayComponent(QWidget):
         black_layout.addWidget(control_container)
         
         self.black_container.setLayout(black_layout)
-        video_layout.addWidget(self.black_container)
+        video_layout.addWidget(self.black_container, 1)
         self.video_container.setLayout(video_layout)
-        main_layout.addWidget(self.video_container)
+        main_layout.addWidget(self.video_container, 1)
     
     def __init_shotcuts(self):
         """初始化快捷键"""
@@ -209,7 +203,6 @@ class VideoDisplayComponent(QWidget):
             return
 
         # 调整视频帧大小以适应视频预览区域
-        frame = cv2.resize(frame, (self.video_preview_width, self.video_preview_height))
         # 将 OpenCV 帧（BGR 格式）转换为 QImage 并显示在 QLabel 上
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         h, w, ch = rgb_frame.shape
@@ -426,8 +419,8 @@ class VideoDisplayComponent(QWidget):
 
         # 检查是否点击了已有选区
         pos = event.pos()
-        y_ratio = (pos.y() - self.border_top) / video_display_height if video_display_height > 0 else 0
-        x_ratio = (pos.x() - self.border_left) / video_display_width if video_display_width > 0 else 0
+        y_ratio = pos.y() / video_display_height if video_display_height > 0 else 0
+        x_ratio = pos.x() / video_display_width if video_display_width > 0 else 0
         
         clicked_index = -1
         current_frame = self.video_slider.value()
@@ -436,8 +429,8 @@ class VideoDisplayComponent(QWidget):
                 continue
             # 将比例坐标转换为像素坐标用于检测
             pixel_rect = QRect(
-                int(rect.xmin * video_display_width) + self.border_left,
-                int(rect.ymin * video_display_height) + self.border_top,
+                int(rect.xmin * video_display_width),
+                int(rect.ymin * video_display_height),
                 int(rect.width * video_display_width),
                 int(rect.height * video_display_height)
             )
@@ -549,8 +542,8 @@ class VideoDisplayComponent(QWidget):
         video_display_height = self.video_display.height()
         
         pos = event.pos()
-        y_ratio = (pos.y() - self.border_top) / video_display_height if video_display_height > 0 else 0
-        x_ratio = (pos.x() - self.border_left) / video_display_width if video_display_width > 0 else 0
+        y_ratio = pos.y() / video_display_height if video_display_height > 0 else 0
+        x_ratio = pos.x() / video_display_width if video_display_width > 0 else 0
         
         # 限制比例值在0-1范围内
         y_ratio = max(0, min(1, y_ratio))
@@ -669,8 +662,8 @@ class VideoDisplayComponent(QWidget):
             
             # 将比例坐标转换为像素坐标
             pixel_rect = QRect(
-                round(rect.xmin * video_display_width) + self.border_left,
-                round(rect.ymin * video_display_height) + self.border_top,
+                round(rect.xmin * video_display_width),
+                round(rect.ymin * video_display_height),
                 round(rect.width * video_display_width),
                 round(rect.height * video_display_height)
             )
