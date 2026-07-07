@@ -17,3 +17,4 @@ paddlepaddle~=3.3
 paddleocr~=3.4.0
 je-showinfilemanager==1.1.6a4
 imageio-ffmpeg~=0.6
+edge-tts

@@ -1,18 +1,21 @@
 """Compact event log displayed below the preview."""
 
 import html
+import os
 from datetime import datetime
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout
-from qfluentwidgets import CardWidget, FluentIcon, PrimaryPushButton, PushButton
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+from qfluentwidgets import CardWidget, FluentIcon, PushButton
 
 from backend.services.log_service import LogService
+from ui.enterprise_theme import enterprise_tokens
 
 
 class LogsPanel(CardWidget):
     export_requested = Signal()
     preview_requested = Signal()
+    output_folder_selected = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -25,24 +28,33 @@ class LogsPanel(CardWidget):
 
         actions = QVBoxLayout()
         actions.setSpacing(5)
-        export = PrimaryPushButton("Xuất video")
-        export.setIcon(FluentIcon.SEND)
-        export.setFixedWidth(165)
-        export.clicked.connect(self.export_requested)
         preview = PushButton("Xem trước")
         preview.setIcon(FluentIcon.VIEW)
         preview.setFixedWidth(165)
         preview.setToolTip("Mở cửa sổ xem trước")
         preview.clicked.connect(self.preview_requested)
-        actions.addWidget(export)
+        actions.addStretch(1)
         actions.addWidget(preview)
+        actions.addStretch(1)
         layout.addLayout(actions)
 
-        placeholder = QLabel("CHƯA CÓ GÌ\nKhu vực dành cho tính năng tiếp theo")
-        self._placeholder = placeholder
-        placeholder.setAlignment(Qt.AlignCenter)
-        placeholder.setFixedWidth(145)
-        layout.addWidget(placeholder)
+        output_panel = QWidget()
+        self._output_panel = output_panel
+        output_panel.setFixedWidth(185)
+        output_layout = QVBoxLayout(output_panel)
+        output_layout.setContentsMargins(8, 8, 8, 8)
+        output_layout.setSpacing(6)
+        self._placeholder = QLabel(
+            "NƠI LƯU\nExport sẽ tạo folder\n"
+            f"{datetime.now().strftime('%d.%m.%Y_%H.%M')}"
+        )
+        self._placeholder.setAlignment(Qt.AlignCenter)
+        self._choose_output = PushButton("Chọn thư mục lưu")
+        self._choose_output.setIcon(FluentIcon.FOLDER)
+        self._choose_output.clicked.connect(self._choose_output_folder)
+        output_layout.addWidget(self._placeholder, 1)
+        output_layout.addWidget(self._choose_output)
+        layout.addWidget(output_panel)
 
         log_layout = QVBoxLayout()
         log_layout.setSpacing(3)
@@ -67,22 +79,45 @@ class LogsPanel(CardWidget):
         self.apply_theme(True)
 
     def apply_theme(self, dark: bool) -> None:
+        t = enterprise_tokens(dark)
+        self.setStyleSheet(
+            f"LogsPanel {{ background:{t['surface']}; border:1px solid {t['border']}; border-radius:12px; }}"
+        )
+        self._output_panel.setStyleSheet(
+            f"background:{t['surface_alt']};"
+            f"border:1px dashed {t['border']};"
+            "border-radius:7px;"
+        )
         self._placeholder.setStyleSheet(
-            f"color:{'#52657a' if dark else '#71869a'};"
-            f"border:1px dashed {'#2b3a4c' if dark else '#a8b8c8'};"
-            "border-radius:7px; font-size:10px;"
+            f"color:{t['muted']};"
+            "background:transparent; border:none; font-size:10px;"
         )
         self._title.setStyleSheet(
             "font-size:11px; font-weight:700;"
-            f"color:{'#6f8399' if dark else '#556a80'};"
+            f"color:{t['muted']};"
         )
         self._text.setStyleSheet(
             "font:11px Consolas;"
-            f"background:{'#090d14' if dark else '#ffffff'};"
-            f"color:{'#c9d4e0' if dark else '#25374a'};"
-            f"border:1px solid {'#263244' if dark else '#b8c6d4'};"
+            f"background:{t['field']};"
+            f"color:{t['text_soft']};"
+            f"border:1px solid {t['border']};"
             "border-radius:6px;"
         )
+
+    def _choose_output_folder(self) -> None:
+        folder = QFileDialog.getExistingDirectory(
+            self, "Chọn thư mục gốc để lưu video", os.getcwd()
+        )
+        if not folder:
+            return
+        folder = os.path.normpath(folder)
+        self.output_folder_selected.emit(folder)
+        self._placeholder.setText(
+            "NƠI LƯU\n"
+            f"{folder}\n"
+            f"→ {datetime.now().strftime('%d.%m.%Y_%H.%M')}"
+        )
+        LogService.instance().success(f"Đã chọn thư mục lưu: {folder}")
 
     def _append(self, level: str, message: str) -> None:
         colors = {

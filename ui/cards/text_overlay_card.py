@@ -4,11 +4,11 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtGui import QColor, QFontDatabase, QPalette
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
+    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSlider,
     QSpinBox,
+    QStyledItemDelegate,
+    QVBoxLayout,
 )
 from PySide6.QtCore import QThread, Qt
 from qfluentwidgets import FluentIcon, ProgressBar, PushButton
@@ -28,6 +30,8 @@ from backend.services.log_service import LogService
 from backend.services.subtitle_service import import_as_srt
 from backend.services.video_project_state import TextOverlay, VideoProjectState
 from ui.cards.tool_card_base import ToolCard
+from ui.color_picker import ThemedColorPickerDialog
+from ui.dialogs.smart_translation_dialog import SmartTranslationDialog
 from ui.dialogs.subtitle_editor_dialog import SubtitleEditorDialog
 
 
@@ -46,6 +50,104 @@ FAVORITE_FONTS = [
     "Noto Sans CJK JP",
     "Be Vietnam Pro",
 ]
+
+
+class FontPreviewDelegate(QStyledItemDelegate):
+    def initStyleOption(self, option, index) -> None:
+        super().initStyleOption(option, index)
+        family = index.data(Qt.DisplayRole)
+        if family:
+            option.font = QFont(str(family), max(10, option.font.pointSize()))
+
+
+class ColorPickerDialog(ThemedColorPickerDialog):
+    """Backward-compatible name for the shared full color picker."""
+
+    def __init__(self, initial: str, parent=None):
+        super().__init__(initial, parent)
+        return
+        self.setWindowTitle("Chọn màu")
+        self._syncing = False
+        self._color = QColor(initial)
+        if not self._color.isValid():
+            self._color = QColor("#FFFFFF")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(10)
+
+        self._dialog = QColorDialog(self._color, self)
+        self._dialog.setOption(QColorDialog.DontUseNativeDialog, True)
+        self._dialog.setOption(QColorDialog.NoButtons, True)
+        self._dialog.currentColorChanged.connect(self._picker_changed)
+        layout.addWidget(self._dialog)
+
+        hex_row = QHBoxLayout()
+        hex_row.setSpacing(8)
+        hex_label = QLabel("HTML")
+        self._hex = QLineEdit(self._color.name().upper())
+        self._hex.setPlaceholderText("#RRGGBB")
+        self._hex.textChanged.connect(self._hex_changed)
+        self._preview = QLabel()
+        self._preview.setFixedSize(56, 28)
+        hex_row.addWidget(hex_label)
+        hex_row.addWidget(self._hex, 1)
+        hex_row.addWidget(self._preview)
+        layout.addLayout(hex_row)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self._apply_preview()
+        QTimer.singleShot(0, self._hide_screen_picker)
+
+    def _hide_screen_picker(self) -> None:
+        for child in self._dialog.findChildren(QPushButton):
+            text = child.text().casefold()
+            if "screen" in text or "pick" in text:
+                child.hide()
+                child.setEnabled(False)
+
+    def _picker_changed(self, color: QColor) -> None:
+        if self._syncing or not color.isValid():
+            return
+        self._syncing = True
+        self._color = color
+        self._hex.setText(color.name().upper())
+        self._apply_preview()
+        self._syncing = False
+
+    def _hex_changed(self, text: str) -> None:
+        if self._syncing:
+            return
+        cleaned = text.strip()
+        if cleaned and not cleaned.startswith("#"):
+            cleaned = f"#{cleaned}"
+        color = QColor(cleaned)
+        if not color.isValid():
+            return
+        self._syncing = True
+        self._color = color
+        self._dialog.setCurrentColor(color)
+        self._apply_preview()
+        self._syncing = False
+
+    def _apply_preview(self) -> None:
+        name = self._color.name().upper()
+        text_color = "#111111" if self._color.lightness() > 150 else "#FFFFFF"
+        self._preview.setStyleSheet(
+            f"background:{name}; border:1px solid #52657a; color:{text_color};"
+        )
+
+    def selected_color(self) -> QColor:
+        return super().selected_color()
+        text = self._hex.text().strip()
+        if text and not text.startswith("#"):
+            text = f"#{text}"
+        typed = QColor(text)
+        return typed if typed.isValid() else self._color
 
 
 class TextOverlayCard(ToolCard):
@@ -80,11 +182,7 @@ class TextOverlayCard(ToolCard):
         subtitle_actions = QHBoxLayout()
         self._translate_button = PushButton("Dịch thông minh")
         self._translate_button.clicked.connect(self._translate_subtitle)
-        self._edit_on_canvas = PushButton("Chỉnh trên preview")
-        self._edit_on_canvas.setCheckable(True)
-        self._edit_on_canvas.toggled.connect(self._toggle_subtitle_edit)
         subtitle_actions.addWidget(self._translate_button)
-        subtitle_actions.addWidget(self._edit_on_canvas)
         self.content_layout.addLayout(subtitle_actions)
 
         self._translation_language = QComboBox()
@@ -108,7 +206,7 @@ class TextOverlayCard(ToolCard):
         )
 
         self._subtitle_font = QComboBox()
-        self._subtitle_font.addItems(self._available_fonts())
+        self._populate_font_combo(self._subtitle_font)
         self._subtitle_font.setCurrentText(state.subtitle_style.font)
         self._subtitle_font.currentTextChanged.connect(self._save_subtitle_style)
         self.add_row("Font", self._subtitle_font)
@@ -187,32 +285,32 @@ class TextOverlayCard(ToolCard):
         self._text = QLineEdit()
         self._text.setPlaceholderText("Nội dung chữ...")
         self._text.textChanged.connect(self._save_selected)
-        self.add_row("Nội dung", self._text)
+        self._text_row = self.add_row("Nội dung", self._text)
 
         self._font = QComboBox()
-        self._font.addItems(self._available_fonts())
+        self._populate_font_combo(self._font)
         self._font.currentTextChanged.connect(self._save_selected)
-        self.add_row("Font", self._font)
+        self._font_row = self.add_row("Font", self._font)
 
         self._size = QSpinBox()
         self._size.setRange(8, 200)
         self._size.setValue(36)
         self._size.valueChanged.connect(self._save_selected)
-        self.add_row("Cỡ chữ", self._size)
+        self._size_row = self.add_row("Cỡ chữ", self._size)
 
         self._scale = QSpinBox()
         self._scale.setRange(20, 500)
         self._scale.setValue(100)
         self._scale.setSuffix("%")
         self._scale.valueChanged.connect(self._save_selected)
-        self.add_row("Tỉ lệ", self._scale)
+        self._scale_row = self.add_row("Tỉ lệ", self._scale)
 
         self._rotation = QDoubleSpinBox()
         self._rotation.setRange(-180, 180)
         self._rotation.setDecimals(1)
         self._rotation.setSuffix("°")
         self._rotation.valueChanged.connect(self._save_selected)
-        self.add_row("Góc xoay", self._rotation)
+        self._rotation_row = self.add_row("Góc xoay", self._rotation)
 
         self._overlay_style = QComboBox()
         for label, value in (
@@ -223,32 +321,48 @@ class TextOverlayCard(ToolCard):
         ):
             self._overlay_style.addItem(label, value)
         self._overlay_style.currentIndexChanged.connect(self._save_selected)
-        self.add_row("Phong cách", self._overlay_style)
+        self._overlay_style_row = self.add_row("Phong cách", self._overlay_style)
 
         self._overlay_color = self._color_button("#FFFFFF", self._save_selected)
-        self.add_row("Màu chữ", self._overlay_color)
+        self._overlay_color_row = self.add_row("Màu chữ", self._overlay_color)
         self._overlay_background = QCheckBox("Bật nền chữ thủ công")
         self._overlay_background.toggled.connect(self._save_selected)
         self.content_layout.addWidget(self._overlay_background)
         self._overlay_bg_color = self._color_button("#000000", self._save_selected)
-        self.add_row("Màu nền", self._overlay_bg_color)
+        self._overlay_bg_color_row = self.add_row("Màu nền", self._overlay_bg_color)
         self._overlay_opacity = QSlider(Qt.Horizontal)
         self._overlay_opacity.setRange(0, 100)
         self._overlay_opacity.setValue(65)
         self._overlay_opacity.valueChanged.connect(self._save_selected)
-        self.add_row("Độ mờ nền", self._overlay_opacity)
+        self._overlay_opacity_row = self.add_row("Độ mờ nền", self._overlay_opacity)
 
         self._x = self._spin(0, 9999, self._save_selected)
-        self.add_row("Vị trí X", self._x)
+        self._x_row = self.add_row("Vị trí X", self._x)
         self._y = self._spin(0, 9999, self._save_selected)
-        self.add_row("Vị trí Y", self._y)
+        self._y_row = self.add_row("Vị trí Y", self._y)
         self._start = self._double_spin(self._save_selected)
         self._start.setSuffix(" s")
-        self.add_row("Bắt đầu", self._start)
+        self._start_row = self.add_row("Bắt đầu", self._start)
         self._duration = self._double_spin(self._save_selected)
         self._duration.setSuffix(" s")
         self._duration.setSpecialValueText("Đến hết")
-        self.add_row("Thời lượng", self._duration)
+        self._duration_row = self.add_row("Thời lượng", self._duration)
+        self._manual_editor_rows = (
+            self._text_row,
+            self._font_row,
+            self._size_row,
+            self._scale_row,
+            self._rotation_row,
+            self._overlay_style_row,
+            self._overlay_color_row,
+            self._overlay_bg_color_row,
+            self._overlay_opacity_row,
+            self._x_row,
+            self._y_row,
+            self._start_row,
+            self._duration_row,
+        )
+        self._manual_editor_widgets = (self._overlay_background,)
         self._set_editor_enabled(False)
         self._sync_subtitle_availability()
         self._update_manual_state()
@@ -259,6 +373,16 @@ class TextOverlayCard(ToolCard):
         preferred = [font for font in FAVORITE_FONTS if font in installed]
         extras = sorted(installed - set(preferred))
         return preferred + extras
+
+    def _populate_font_combo(self, combo: QComboBox) -> None:
+        combo.clear()
+        for family in self._available_fonts():
+            combo.addItem(family)
+            combo.setItemData(combo.count() - 1, QFont(family), Qt.FontRole)
+        combo.setItemDelegate(FontPreviewDelegate(combo))
+        combo.currentTextChanged.connect(
+            lambda family, target=combo: target.setFont(QFont(family, 10))
+        )
 
     @staticmethod
     def _spin(minimum, maximum, callback):
@@ -280,12 +404,15 @@ class TextOverlayCard(ToolCard):
         self._style_color_button(button)
 
         def choose():
-            chosen = QColorDialog.getColor(QColor(button.property("selectedColor")), self)
-            if chosen.isValid():
-                button.setProperty("selectedColor", chosen.name().upper())
-                button.setText(chosen.name().upper())
-                self._style_color_button(button)
-                callback()
+            current = QColor(button.property("selectedColor") or color)
+            dialog = ThemedColorPickerDialog(current.name(), self)
+            if dialog.exec() != QDialog.Accepted:
+                return
+            chosen = dialog.selected_color()
+            button.setProperty("selectedColor", chosen.name().upper())
+            button.setText(chosen.name().upper())
+            self._style_color_button(button)
+            callback()
 
         button.clicked.connect(choose)
         return button
@@ -324,6 +451,17 @@ class TextOverlayCard(ToolCard):
         ):
             widget.setEnabled(enabled)
 
+    @staticmethod
+    def _set_layout_visible(layout, visible: bool) -> None:
+        for index in range(layout.count()):
+            item = layout.itemAt(index)
+            widget = item.widget()
+            if widget is not None:
+                widget.setVisible(visible)
+            child_layout = item.layout()
+            if child_layout is not None:
+                TextOverlayCard._set_layout_visible(child_layout, visible)
+
     def _sync_subtitle_availability(self) -> None:
         available = bool(
             self._state.srt_path and os.path.isfile(self._state.srt_path)
@@ -332,7 +470,6 @@ class TextOverlayCard(ToolCard):
         self._translate_button.setEnabled(
             available and self._translation_thread is None
         )
-        self._edit_on_canvas.setEnabled(available)
         self._translation_language.setEnabled(available)
 
     def _update_manual_state(self) -> None:
@@ -341,6 +478,12 @@ class TextOverlayCard(ToolCard):
         has_items = bool(self._state.text_overlays)
         self._delete_button.setEnabled(selected)
         self._list.setEnabled(has_items)
+        self._list.setVisible(has_items)
+        for editor_row in self._manual_editor_rows:
+            self._set_layout_visible(editor_row, selected)
+        for widget in self._manual_editor_widgets:
+            widget.setVisible(selected)
+        self._set_editor_enabled(selected)
         if selected:
             self._manual_status.setText(
                 "Đang chỉnh lớp đã chọn. Có thể kéo, xoay hoặc resize trực tiếp trên preview."
@@ -422,6 +565,18 @@ class TextOverlayCard(ToolCard):
         dialog.exec()
 
     def _translate_subtitle(self) -> None:
+        if not self._state.srt_path or not os.path.isfile(self._state.srt_path):
+            LogService.instance().warning("Hãy nhập SRT hoặc TXT trước khi dịch.")
+            return
+        dialog = SmartTranslationDialog(
+            self._state.srt_path,
+            self._translation_language.currentText(),
+            self,
+        )
+        dialog.applied.connect(self._apply_subtitle_path)
+        dialog.exec()
+
+    def _translate_subtitle_inline(self) -> None:
         if self._translation_thread is not None:
             return
         if not self._state.srt_path or not os.path.isfile(self._state.srt_path):
@@ -511,22 +666,9 @@ class TextOverlayCard(ToolCard):
         style.background_enabled = self._subtitle_background.isChecked()
         style.background_color = self._subtitle_bg_color.property("selectedColor")
         style.background_opacity = self._subtitle_opacity.value()
+        style.outline_enabled = style.style in ("outline", "bold")
+        style.shadow_enabled = style.style == "shadow"
         self._state.state_changed.emit()
-
-    def _toggle_subtitle_edit(self, checked: bool) -> None:
-        if checked:
-            if not self._state.srt_path:
-                self._edit_on_canvas.blockSignals(True)
-                self._edit_on_canvas.setChecked(False)
-                self._edit_on_canvas.blockSignals(False)
-                LogService.instance().warning("Hãy nhập SRT hoặc TXT trước.")
-                return
-            self._edit_on_canvas.setText("Dừng chỉnh preview")
-            self._state.select_item("subtitle", 0)
-        else:
-            self._edit_on_canvas.setText("Chỉnh trên preview")
-            if self._state.selected_item_type == "subtitle":
-                self._state.select_item()
 
     def _add_overlay(self) -> None:
         overlay = TextOverlay()
@@ -602,18 +744,19 @@ class TextOverlayCard(ToolCard):
         self._state.state_changed.emit()
 
     def _sync_external_selection(self, kind: str, index: int) -> None:
-        subtitle_selected = kind == "subtitle" and index == 0
-        self._edit_on_canvas.blockSignals(True)
-        self._edit_on_canvas.setChecked(subtitle_selected)
-        self._edit_on_canvas.setText(
-            "Dừng chỉnh preview" if subtitle_selected else "Chỉnh trên preview"
-        )
-        self._edit_on_canvas.blockSignals(False)
         if kind == "subtitle":
             if not self._expanded:
                 self.toggle()
+            self._list.blockSignals(True)
+            self._list.setCurrentRow(-1)
+            self._list.blockSignals(False)
+            self._update_manual_state()
             return
         if kind != "text" or not 0 <= index < len(self._state.text_overlays):
+            self._list.blockSignals(True)
+            self._list.setCurrentRow(-1)
+            self._list.blockSignals(False)
+            self._update_manual_state()
             return
         if not self._expanded:
             self.toggle()

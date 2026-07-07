@@ -58,3 +58,42 @@ def probe_video(video_path: str) -> VideoMetadata:
     if metadata.width <= 0 or metadata.height <= 0:
         raise RuntimeError("Tệp không chứa luồng video hợp lệ.")
     return metadata
+
+
+def probe_audio_streams(video_path: str) -> list[dict]:
+    command = [
+        ffprobe_path(),
+        "-v",
+        "error",
+        "-select_streams",
+        "a",
+        "-print_format",
+        "json",
+        "-show_entries",
+        "stream=index,codec_name,channels:stream_tags=language,title",
+        video_path,
+    ]
+    result = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    )
+    if result.returncode != 0:
+        return []
+    streams = json.loads(result.stdout).get("streams", [])
+    output = []
+    for ordinal, stream in enumerate(streams):
+        tags = stream.get("tags") or {}
+        output.append(
+            {
+                "ordinal": ordinal,
+                "index": stream.get("index"),
+                "codec": stream.get("codec_name") or "?",
+                "channels": int(stream.get("channels") or 0),
+                "language": tags.get("language") or "und",
+                "title": tags.get("title") or "",
+            }
+        )
+    return output

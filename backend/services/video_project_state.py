@@ -113,7 +113,14 @@ class SubtitleStyle:
     background_enabled: bool = False
     background_color: str = "#000000"
     background_opacity: int = 60
+    background_size: int = 2
     style: str = "outline"
+    outline_enabled: bool = True
+    outline_width: int = 2
+    outline_color: str = "#000000"
+    shadow_enabled: bool = False
+    shadow_depth: int = 4
+    shadow_color: str = "#000000"
     x: float = -1.0
     y: float = -1.0
     scale_x: float = 1.0

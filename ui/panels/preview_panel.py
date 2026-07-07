@@ -31,6 +31,7 @@ from qfluentwidgets import FluentIcon, PushButton
 
 from backend.services.log_service import LogService
 from backend.services.video_project_state import VideoProjectState
+from ui.enterprise_theme import enterprise_tokens
 
 
 class FullscreenPreviewDialog(QDialog):
@@ -209,6 +210,7 @@ class PreviewPanel(QWidget):
 
     def __init__(self, state: VideoProjectState, parent=None):
         super().__init__(parent)
+        self.setObjectName("PreviewPanel")
         self.setMaximumHeight(620)
         self._state = state
         self._capture = None
@@ -239,14 +241,14 @@ class PreviewPanel(QWidget):
 
     def _init_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 10, 20, 8)
-        layout.setSpacing(7)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(9)
 
         info_row = QHBoxLayout()
         info_row.setSpacing(12)
         file_info = QVBoxLayout()
         file_info.setSpacing(2)
-        self._file_name = QLabel("Chưa chọn video")
+        self._file_name = QLabel("Xem trước")
         self._file_name.setStyleSheet("font-size:12px; font-weight:700;")
         self._video_details = QLabel("FPS —  •  Chất lượng —")
         self._resolution = QLabel("16:9")
@@ -256,7 +258,7 @@ class PreviewPanel(QWidget):
         info_row.addStretch()
         info_row.addWidget(self._resolution, 0, Qt.AlignTop)
 
-        self._canvas = InteractiveCanvas("Chọn một video để bắt đầu")
+        self._canvas = InteractiveCanvas("🎬\n\nChọn một video để bắt đầu\nKéo thả video hoặc nhấn “Chọn video”")
         self._canvas.setAlignment(Qt.AlignCenter)
         self._canvas.setMinimumSize(480, 270)
         self._canvas.setMaximumHeight(500)
@@ -311,7 +313,14 @@ class PreviewPanel(QWidget):
         self.apply_theme(True)
 
     def apply_theme(self, dark: bool) -> None:
-        secondary = "#6f8399" if dark else "#60758b"
+        t = enterprise_tokens(dark)
+        secondary = t["muted"]
+        self.setStyleSheet(
+            f"#PreviewPanel {{ background:{t['surface']}; border:1px solid {t['border']}; border-radius:14px; }}"
+        )
+        self._file_name.setStyleSheet(
+            f"font-size:13px; font-weight:900; color:{t['text']}; background:transparent;"
+        )
         self._resolution.setStyleSheet(
             f"font-size:12px; font-weight:700; color:{secondary};"
         )
@@ -321,12 +330,12 @@ class PreviewPanel(QWidget):
         for label in (self._current_time, self._total_time):
             label.setStyleSheet(
                 "font:11px Consolas;"
-                f"color:{'#9aa9ba' if dark else '#43586d'};"
+                f"color:{t['text_soft']};"
             )
         self._canvas.setStyleSheet(
-            "background:#070b12; color:#607086;"
-            f"border:1px solid {'#263244' if dark else '#aebdca'};"
-            "border-radius:10px; font-size:14px;"
+            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {t['field_alt']}, stop:1 {t['preview']}); color:{t['muted']};"
+            f"border:1px solid {t['border']};"
+            "border-radius:12px; font-size:14px;"
         )
 
     def load_video(self, path: str) -> None:
@@ -662,13 +671,27 @@ class PreviewPanel(QWidget):
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(background)
                 painter.drawRoundedRect(local_rect.adjusted(-12, -7, 12, 7), 7, 7)
-            if style.style in ("outline", "bold"):
-                painter.setPen(QPen(QColor("#111111"), 5))
+            outline_enabled = bool(
+                getattr(style, "outline_enabled", style.style in ("outline", "bold"))
+            )
+            shadow_enabled = bool(
+                getattr(style, "shadow_enabled", style.style == "shadow")
+            )
+            if outline_enabled and getattr(style, "outline_width", 2) > 0:
+                painter.setPen(
+                    QPen(
+                        QColor(getattr(style, "outline_color", "#111111")),
+                        max(1, int(getattr(style, "outline_width", 2)) * 2),
+                    )
+                )
                 painter.drawText(local_rect, Qt.AlignCenter | Qt.TextWordWrap, subtitle)
-            elif style.style == "shadow":
-                painter.setPen(QColor(0, 0, 0, 190))
+            if shadow_enabled and getattr(style, "shadow_depth", 4) > 0:
+                shadow_color = QColor(getattr(style, "shadow_color", "#000000"))
+                shadow_color.setAlpha(190)
+                depth = int(getattr(style, "shadow_depth", 4))
+                painter.setPen(shadow_color)
                 painter.drawText(
-                    local_rect.translated(3, 3),
+                    local_rect.translated(depth, depth),
                     Qt.AlignCenter | Qt.TextWordWrap,
                     subtitle,
                 )

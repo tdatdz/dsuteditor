@@ -14,6 +14,7 @@ from backend.config import config, tr, VERSION, PROJECT_HOME_URL, PROJECT_ISSUES
 from backend.tools.version_service import VersionService
 from backend.tools.concurrent import TaskExecutor
 from backend.tools.constant import VideoSubFinderDecoder
+from ui.enterprise_theme import enterprise_tokens
 
 class AdvancedSettingInterface(ScrollArea):
     """高级设置页面"""
@@ -311,6 +312,22 @@ class AdvancedSettingInterface(ScrollArea):
 
         config.set(config.saveDirectory, folder)
         self.save_directory.setContent(tr["Setting"]["SaveDirectoryDefault"] if not config.saveDirectory.value else config.saveDirectory.value)
+
+    def apply_theme(self, dark: bool) -> None:
+        t = enterprise_tokens(dark)
+        self.setStyleSheet(
+            f"AdvancedSettingInterface, #AdvancedSettingInterface {{ background:{t['bg']}; color:{t['text']}; }}"
+            f"QWidget {{ color:{t['text']}; }}"
+            f"SettingCardGroup {{ background:transparent; color:{t['text']}; }}"
+            f"CardWidget {{ background:{t['surface']}; border:1px solid {t['border']}; border-radius:12px; }}"
+            f"QLabel {{ color:{t['text']}; background:transparent; }}"
+            f"QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{"
+            f" background:{t['field']}; color:{t['text']}; border:1px solid {t['border']};"
+            " border-radius:7px; padding:5px 8px; min-height:28px;"
+            "}"
+            f"QPushButton {{ border-radius:8px; font-weight:600; min-height:30px; padding:6px 12px; }}"
+            f"QPushButton:disabled {{ color:{t['disabled_text']}; }}"
+        )
             
     def macos_scrollarea_issue_workaround(self):
         if sys.platform != "darwin":

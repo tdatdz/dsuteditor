@@ -23,6 +23,9 @@ _TIME_RE = re.compile(
     r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*"
     r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})"
 )
+_FLEXIBLE_TIME_LINE_RE = re.compile(
+    r"^\s*(\S+)\s*-->\s*(\S+)(?:\s+.*)?$", re.MULTILINE
+)
 
 
 def read_subtitle(path: str, duration: float = 0.0) -> list[SubtitleEntry]:
@@ -72,6 +75,116 @@ def write_srt(entries: list[SubtitleEntry], path: str) -> str:
     return path
 
 
+def normalize_srt_content(
+    content: str, video_duration: float = 0.0
+) -> str:
+    """Repair Gemini-style timestamps and emit canonical SRT.
+
+    Gemini occasionally returns ``00:02:00,300`` when it means 2.300 seconds,
+    or shortened forms such as ``00:02,300`` / ``00:02:300``.  We keep valid
+    conventional SRT timestamps intact, but choose the shifted interpretation
+    when the conventional value is impossible for the source video.
+    """
+    normalized = content.replace("\r\n", "\n").strip()
+    blocks = re.split(r"\n\s*\n", normalized)
+    entries: list[SubtitleEntry] = []
+    previous_end = 0.0
+
+    for block in blocks:
+        lines = [line.rstrip() for line in block.splitlines()]
+        time_index = next(
+            (index for index, line in enumerate(lines) if "-->" in line),
+            -1,
+        )
+        if time_index < 0:
+            continue
+        match = _FLEXIBLE_TIME_LINE_RE.match(lines[time_index])
+        if not match:
+            continue
+        start = _parse_flexible_srt_time(
+            match.group(1), video_duration, previous_end
+        )
+        end = _parse_flexible_srt_time(
+            match.group(2), video_duration, start
+        )
+        text = "\n".join(lines[time_index + 1 :]).strip()
+        if not text:
+            continue
+        if start < previous_end and previous_end - start < 0.25:
+            start = previous_end
+        end = max(start + 0.05, end)
+        if video_duration > 0:
+            start = min(start, max(0.0, video_duration - 0.05))
+            end = min(max(start + 0.05, end), video_duration)
+        entries.append(SubtitleEntry(start, end, text))
+        previous_end = end
+
+    if not entries:
+        raise ValueError("Không đọc được timestamp hợp lệ từ SRT.")
+
+    output: list[str] = []
+    for index, entry in enumerate(entries, 1):
+        output.append(
+            f"{index}\n{_srt_time(entry.start)} --> {_srt_time(entry.end)}\n"
+            f"{entry.text}"
+        )
+    return "\n\n".join(output) + "\n"
+
+
+def _parse_flexible_srt_time(
+    token: str, video_duration: float = 0.0, previous: float = 0.0
+) -> float:
+    token = token.strip().replace(".", ",")
+    canonical = re.fullmatch(
+        r"(\d{1,3}):(\d{2}):(\d{2}),(\d{1,3})", token
+    )
+    if canonical:
+        hours, minutes, seconds = (
+            int(value) for value in canonical.groups()[:3]
+        )
+        fraction = int(canonical.group(4)) / (10 ** len(canonical.group(4)))
+        conventional = hours * 3600 + minutes * 60 + seconds + fraction
+        # Wrong but common Gemini layout: HH:seconds:00,mmm. Only use this
+        # candidate when normal SRT time cannot belong to the current video.
+        shifted = hours * 3600 + minutes + seconds / 1000 + fraction
+        if (
+            video_duration > 0
+            and conventional > video_duration + 1
+            and shifted <= video_duration + 1
+            and shifted + 1 >= previous
+        ):
+            return shifted
+        return conventional
+
+    shortened = re.fullmatch(r"(\d{1,3}):(\d{2}):(\d{1,3})", token)
+    if shortened:
+        minutes, seconds, millis_text = shortened.groups()
+        millis = int(millis_text) / (10 ** len(millis_text))
+        return int(minutes) * 60 + int(seconds) + millis
+
+    minute_second = re.fullmatch(r"(\d{1,3}):(\d{2}),(\d{1,3})", token)
+    if minute_second:
+        minutes, seconds, millis_text = minute_second.groups()
+        millis = int(millis_text) / (10 ** len(millis_text))
+        return int(minutes) * 60 + int(seconds) + millis
+
+    second_only = re.fullmatch(r"(\d{1,5}),(\d{1,3})", token)
+    if second_only:
+        seconds, millis_text = second_only.groups()
+        millis = int(millis_text) / (10 ** len(millis_text))
+        return int(seconds) + millis
+
+    minute_second_no_fraction = re.fullmatch(r"(\d{1,3}):(\d{2})", token)
+    if minute_second_no_fraction:
+        minutes, seconds = minute_second_no_fraction.groups()
+        return int(minutes) * 60 + int(seconds)
+
+    if re.fullmatch(r"\d{1,5}", token):
+        return float(token)
+
+    raise ValueError(f"Timestamp SRT không hợp lệ: {token}")
+
+
 def import_as_srt(path: str, duration: float = 0.0) -> str:
     if Path(path).suffix.lower() == ".srt":
         return path
@@ -88,6 +201,7 @@ def subtitle_text_at(path: str | None, current_time: float) -> str:
         return ""
     for entry in read_subtitle(path):
         if entry.start <= current_time <= entry.end:
+
             return entry.text
     return ""
 
@@ -102,16 +216,33 @@ def generate_styled_ass(state: VideoProjectState) -> str:
     style = state.subtitle_style
     x = style.x if style.x >= 0 else width / 2
     y = style.y if style.y >= 0 else height * 0.9
-    outline = 2 if style.style in ("outline", "bold") else 0
-    shadow = 2 if style.style == "shadow" else 0
+    outline_enabled = bool(
+        getattr(style, "outline_enabled", style.style in ("outline", "bold"))
+    )
+    shadow_enabled = bool(
+        getattr(style, "shadow_enabled", style.style == "shadow")
+    )
+    
+    primary = _ass_color(style.color, 100)
+    if style.background_enabled:
+        border_style = 3
+        outline = _clamp_int(getattr(style, "background_size", 2), 0, 20)
+        outline_color = _ass_color(style.background_color, style.background_opacity)
+        background = _ass_color(getattr(style, "shadow_color", "#000000"), 100)
+    else:
+        border_style = 1
+        outline = _clamp_int(getattr(style, "outline_width", 2), 0, 20) if outline_enabled else 0
+        outline_color = _ass_color(getattr(style, "outline_color", "#000000"), 100)
+        background = _ass_color(getattr(style, "shadow_color", "#000000"), 100)
+        
+    shadow = _clamp_int(getattr(style, "shadow_depth", 4), 0, 20) if shadow_enabled else 0
     bold = -1 if style.style == "bold" else 0
     italic = -1 if style.style == "italic" else 0
-    border_style = 3 if style.background_enabled else 1
-    background = _ass_color(style.background_color, style.background_opacity)
-    primary = _ass_color(style.color, 100)
+    scale_x = _clamp_float(getattr(style, "scale_x", 1.0), 0.25, 5.0)
+    scale_y = _clamp_float(getattr(style, "scale_y", 1.0), 0.25, 5.0)
     override = (
-        f"{{\\pos({x:.1f},{y:.1f})"
-        f"\\fscx{style.scale_x * 100:.1f}\\fscy{style.scale_y * 100:.1f}"
+        f"{{\\an5\\pos({x:.1f},{y:.1f})"
+        f"\\fscx{scale_x * 100:.1f}\\fscy{scale_y * 100:.1f}"
         f"\\frz{style.rotation:.2f}}}"
     )
     header = f"""[Script Info]
@@ -122,7 +253,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{style.font},{style.size},{primary},{primary},&H80000000,{background},{bold},{italic},0,0,100,100,0,0,{border_style},{outline},{shadow},2,20,20,20,1
+Style: Default,{style.font},{style.size},{primary},{primary},{outline_color},{background},{bold},{italic},0,0,100,100,0,0,{border_style},{outline},{shadow},5,20,20,20,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -168,6 +299,22 @@ def _ass_color(hex_color: str, opacity_percent: int) -> str:
     red, green, blue = value[0:2], value[2:4], value[4:6]
     alpha = round(255 * (1 - max(0, min(opacity_percent, 100)) / 100))
     return f"&H{alpha:02X}{blue}{green}{red}"
+
+
+def _clamp_int(value, minimum: int, maximum: int) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = minimum
+    return max(minimum, min(maximum, parsed))
+
+
+def _clamp_float(value, minimum: float, maximum: float) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        parsed = 1.0
+    return max(minimum, min(maximum, parsed))
 
 
 def _escape_ass_text(text: str) -> str:

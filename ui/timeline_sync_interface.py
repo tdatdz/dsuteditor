@@ -9,6 +9,7 @@ from qfluentwidgets import (PushButton, ConfigValidator, ConfigItem, PlainTextEd
 from backend.config import tr
 from backend.tools.python_runner import AsyncPythonRunner
 from ui.icon.my_fluent_icon import MyFluentIcon
+from ui.enterprise_theme import enterprise_tokens
 
 class Option:
     def __init__(self):
@@ -72,6 +73,8 @@ class TimelineSyncInterface(QWidget):
 
         # 操作按钮容器
         button_container = CardWidget()
+        button_container.setObjectName("timelineActionCard")
+        self._action_card = button_container
         button_container.setMinimumHeight(60)
         button_container.setStyleSheet("""
             background-color: #fcfdfe;
@@ -106,6 +109,8 @@ class TimelineSyncInterface(QWidget):
         # 连接滚动条值变化信号
         self.output_text.verticalScrollBar().valueChanged.connect(self.on_scroll_change)
         output_container = CardWidget(self)
+        output_container.setObjectName("timelineOutputCard")
+        self._output_card = output_container
         output_layout = QVBoxLayout()
         output_layout.setContentsMargins(0, 0, 0, 0)
         output_layout.addWidget(self.output_text, 1)
@@ -113,6 +118,23 @@ class TimelineSyncInterface(QWidget):
         self.expandLayout.addWidget(output_container, 1)
 
         self.append_log_signal.connect(self.append_output)
+        self.apply_theme(True)
+
+    def apply_theme(self, dark: bool) -> None:
+        t = enterprise_tokens(dark)
+        self.setStyleSheet(
+            f"TimelineSyncInterface, #TimelineSyncInterface {{ background:{t['bg']}; color:{t['text']}; }}"
+            f"SettingCardGroup {{ color:{t['text']}; background:transparent; }}"
+            f"CardWidget#timelineActionCard, CardWidget#timelineOutputCard {{"
+            f" background:{t['surface']}; border:1px solid {t['border']}; border-radius:12px;"
+            "}"
+            f"PlainTextEdit, QPlainTextEdit {{"
+            f" background:{t['field']}; color:{t['text']}; border:1px solid {t['border']};"
+            " border-radius:8px; padding:8px; font:11px Consolas;"
+            "}"
+            f"QPushButton {{ border-radius:8px; font-weight:600; min-height:30px; padding:6px 12px; }}"
+            f"QPushButton:disabled {{ color:{t['disabled_text']}; }}"
+        )
         
     def choose_path(self, target, name, option, placeholder, filters=None):
         """选择保存目录"""
@@ -150,8 +172,7 @@ class TimelineSyncInterface(QWidget):
 
     def stop_button_clicked(self):
         self.python_runner.stop()
-        self.stop_button.setVisible(False)
-        self.run_button.setVisible(True)
+        self._set_running_state(False)
 
     def run_button_clicked(self):
         """运行按钮点击事件"""
@@ -170,8 +191,14 @@ class TimelineSyncInterface(QWidget):
             '--script', self.option.source_subtitle.value,
             '--output', self.output_path
         ], python_args=["-u"])
-        self.stop_button.setVisible(True)
-        self.run_button.setVisible(False)
+        self._set_running_state(True)
+
+    def _set_running_state(self, running):
+        self.source_video.setEnabled(not running)
+        self.source_subtitle.setEnabled(not running)
+        self.destination_video.setEnabled(not running)
+        self.stop_button.setVisible(running)
+        self.run_button.setVisible(not running)
 
     def is_selected_file_exists(self, name, path):
         if not os.path.exists(path):
@@ -189,8 +216,7 @@ class TimelineSyncInterface(QWidget):
         return os.path.join(os.path.dirname(self.option.destination_video.value), f"{Path(self.option.destination_video.value).stem}{os.path.splitext(self.option.source_subtitle.value)[-1]}")
 
     def on_complete(self, return_code):
-        self.stop_button.setVisible(False)
-        self.run_button.setVisible(True)
+        self._set_running_state(False)
         if return_code == 0:
             self.append_log_signal.emit(f"Synced subtitle: {self.output_path}")
             return

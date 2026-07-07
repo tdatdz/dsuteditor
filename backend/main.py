@@ -289,6 +289,15 @@ class SubtitleExtractor:
             # 读取视频帧成功
             current_frame_no += 1
             tbar.update(1)
+            # UI telemetry only: accurate mode scans every frame and otherwise
+            # can appear frozen at 0% for minutes before the first subtitle
+            # boundary is found. Throttle updates to roughly once per second.
+            if current_frame_no % max(1, int(self.fps)) == 0:
+                self.update_progress(
+                    frame_extract=(
+                        current_frame_no / max(1, self.frame_count)
+                    ) * 100
+                )
             dt_boxes, elapse = self.sub_detector.detect_subtitle(frame)
             has_subtitle = False
             sub_area = self.sub_area

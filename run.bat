@@ -40,7 +40,6 @@ for %%E in (
 )
 
 set "PYTHON=%APP_ROOT%venv\Scripts\python.exe"
-set "PYTHONW=%APP_ROOT%venv\Scripts\pythonw.exe"
 
 if not exist "%APP_ROOT%gui.py" goto :missing_gui
 if not exist "%PYTHON%" goto :missing_venv
@@ -56,11 +55,10 @@ if "%IMDSUT_SMOKE_TEST%"=="1" (
     exit /b 0
 )
 
-if exist "%PYTHONW%" (
-    start "I'm Dsut" /D "%APP_ROOT%" "%PYTHONW%" "%APP_ROOT%gui.py"
-) else (
-    start "I'm Dsut" /D "%APP_ROOT%" "%PYTHON%" "%APP_ROOT%gui.py"
-)
+rem Use the same interpreter path as the known-good OCR backup.  PaddleOCR
+rem and tqdm require real stdout/stderr in spawned workers; pythonw gives
+rem them None and makes extraction fail with "'NoneType' ... write".
+start "I'm Dsut" /D "%APP_ROOT%" "%PYTHON%" "%APP_ROOT%gui.py"
 popd
 exit /b 0
 

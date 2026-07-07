@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidg
 
 from backend.services.log_service import LogService
 from backend.services.video_project_state import VideoProjectState
+from ui.enterprise_theme import enterprise_tokens
 from ui.panels.editor_sidebar import EditorSidebar
 from ui.panels.logs_panel import LogsPanel
 from ui.panels.preview_panel import PreviewPanel
@@ -17,14 +18,14 @@ class HomeEditorInterface(QWidget):
         self._state = VideoProjectState(self)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        root.setContentsMargins(18, 14, 18, 14)
+        root.setSpacing(12)
 
         heading = QWidget()
         self._heading = heading
-        heading.setFixedHeight(50)
+        heading.setFixedHeight(40)
         heading_layout = QHBoxLayout(heading)
-        heading_layout.setContentsMargins(18, 0, 18, 0)
+        heading_layout.setContentsMargins(0, 0, 0, 0)
         title = QLabel("I’M DSUT  /  MENU")
         self._title = title
         hint = QLabel("Editor video nhanh")
@@ -37,7 +38,7 @@ class HomeEditorInterface(QWidget):
         splitter = QSplitter(Qt.Horizontal)
         self._splitter = splitter
         splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(1)
+        splitter.setHandleWidth(10)
 
         self.sidebar = EditorSidebar(self._state)
         splitter.addWidget(self.sidebar)
@@ -45,45 +46,56 @@ class HomeEditorInterface(QWidget):
         right = QWidget()
         self._right = right
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 8)
-        right_layout.setSpacing(5)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(10)
         self.preview = PreviewPanel(self._state)
         self.logs = LogsPanel()
-        right_layout.addWidget(self.preview, 4)
-        right_layout.addWidget(self.logs, 2)
+        if not getattr(self.sidebar.export_card, "_expanded", False):
+            self.sidebar.export_card.toggle()
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(10)
+        bottom_row.addWidget(self.sidebar.export_card, 1)
+        bottom_row.addWidget(self.logs, 1)
+        right_layout.addWidget(self.preview, 7)
+        right_layout.addLayout(bottom_row, 3)
         splitter.addWidget(right)
-        splitter.setSizes([410, 1090])
-        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([430, 1160])
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 3)
 
         root.addWidget(heading)
         root.addWidget(splitter, 1)
 
         self.sidebar.input_card.video_loaded.connect(self.preview.load_video)
-        self.logs.export_requested.connect(self.sidebar.export_card.start_export)
         self.logs.preview_requested.connect(self.preview.open_fullscreen)
+        self.logs.output_folder_selected.connect(self.sidebar.export_card.set_base_folder)
         LogService.instance().info("Home editor đã sẵn sàng. Hãy chọn một video.")
 
     def apply_theme(self, dark: bool) -> None:
-        background = "#0b1018" if dark else "#f4f7fb"
-        border = "#202c3b" if dark else "#cbd6e2"
+        t = enterprise_tokens(dark)
+        background = t["bg"]
+        border = t["border_soft"]
+        self.setStyleSheet(f"#HomeEditorInterface {{ background:{background}; }}")
         self._heading.setStyleSheet(
-            f"background:{background}; border-bottom:1px solid {border};"
+            f"background:{background}; border:none;"
         )
         self._right.setStyleSheet(f"background:{background};")
         self._splitter.setStyleSheet(
-            f"QSplitter::handle {{ background:{border}; }}"
+            f"QSplitter::handle {{ background:{border}; margin:10px 3px; border-radius:4px; }}"
+            f"QSplitter::handle:hover {{ background:{t['accent']}; }}"
         )
         self._title.setStyleSheet(
             "font-size:17px; font-weight:800;"
-            f"color:{'#eef5fc' if dark else '#172333'};"
+            f"color:{t['text']};"
         )
         self._hint.setStyleSheet(
             "font-size:12px;"
-            f"color:{'#708298' if dark else '#65798e'};"
+            f"color:{t['muted']};"
         )
         self.sidebar.apply_theme(dark)
         self.preview.apply_theme(dark)
         self.logs.apply_theme(dark)
+        self.sidebar.export_card.apply_theme(dark)
 
     def close(self) -> bool:
         self.shutdown()

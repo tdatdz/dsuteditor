@@ -8,7 +8,7 @@ import multiprocessing
 import time
 import traceback
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout
-from PySide6.QtCore import Slot, QRect, Signal, QTimer, QEvent, QThread
+from PySide6.QtCore import Slot, QRect, Signal, QTimer, QEvent, QThread, Qt
 from PySide6.QtGui import QTextCharFormat, QColor
 from PySide6 import QtWidgets
 from qfluentwidgets import (
@@ -22,6 +22,7 @@ from ui.setting_interface import SettingInterface
 from ui.component.video_display_component import VideoDisplayComponent
 from ui.component.task_list_component import TaskListComponent, TaskStatus, TaskOptions
 from ui.icon.my_fluent_icon import MyFluentIcon
+from ui.enterprise_theme import enterprise_tokens
 from backend.config import APP_ROOT, config, tr
 from backend.tools.subtitle_extractor_remote_call import SubtitleExtractorRemoteCall
 from backend.tools.process_manager import ProcessManager
@@ -32,7 +33,12 @@ from backend.services.gemini_media_service import (
     GeminiVideoSubtitleWorker,
     OCR_LANGUAGE_CODES,
 )
+from backend.services.subtitle_service import normalize_srt_content
 from ui.dialogs.subtitle_editor_dialog import SubtitleEditorDialog
+from backend.services.translation_modes import (
+    TRANSLATION_MODES,
+    translation_mode_description,
+)
 
 POPULAR_LANGUAGES = [
     ("Tiếng Việt", "Vietnamese"),
@@ -66,12 +72,7 @@ POPULAR_LANGUAGES = [
     ("Filipino", "Filipino"),
 ]
 
-TRANSLATION_STYLES = [
-    "Ngắn gọn, đúng nội dung, giữ ngữ cảnh",
-    "Tự nhiên như hội thoại bản địa",
-    "Trang trọng và chính xác",
-    "Hài hước, phù hợp video ngắn",
-]
+TRANSLATION_STYLES = [mode["label"] for mode in TRANSLATION_MODES]
 
 class HomeInterface(QWidget):
     progress_signal = Signal(int, int, int, bool, int) 
@@ -145,6 +146,7 @@ class HomeInterface(QWidget):
         header_layout.addWidget(self._page_hint)
         root_layout.addWidget(self._page_header)
 
+
         main_layout = QHBoxLayout()
         main_layout.setSpacing(10)
         root_layout.addLayout(main_layout, 1)
@@ -159,11 +161,11 @@ class HomeInterface(QWidget):
         
         # 创建视频显示组件
         self.video_display_component = VideoDisplayComponent(self)
+        self.video_display_component.setObjectName("ocrVideoPreview")
         self.video_display_component.setMinimumHeight(300)
-        self.video_display_component.setMaximumHeight(430)
         self.video_display_component.ab_sections_changed.connect(self.ab_sections_changed)
         self.video_display_component.selections_changed.connect(self.selections_changed)
-        left_layout.addWidget(self.video_display_component)
+        left_layout.addWidget(self.video_display_component, 5)
         
         # 获取视频显示和滑块的引用
         self.video_display = self.video_display_component.video_display
@@ -208,7 +210,7 @@ class HomeInterface(QWidget):
         output_container.setObjectName("ocrOutputCard")
         output_layout = QVBoxLayout()
         output_layout.setContentsMargins(10, 8, 10, 10)
-        output_splitter = QtWidgets.QSplitter(Qt.Horizontal)
+        output_splitter = QtWidgets.QSplitter(Qt.Vertical)
         result_panel = QWidget()
         result_layout = QVBoxLayout(result_panel)
         result_layout.setContentsMargins(0, 0, 5, 0)
@@ -246,10 +248,12 @@ class HomeInterface(QWidget):
         log_layout.addWidget(self.output_text, 1)
         output_splitter.addWidget(result_panel)
         output_splitter.addWidget(log_panel)
-        output_splitter.setSizes([620, 420])
+        output_splitter.setSizes([430, 300])
         output_layout.addWidget(output_splitter, 1)
         output_container.setLayout(output_layout)
-        left_layout.addWidget(output_container, 1)
+        result_column = QVBoxLayout()
+        result_column.setSpacing(8)
+        result_column.addWidget(output_container, 1)
 
         # 右侧设置区域
         right_layout = QVBoxLayout()
@@ -308,9 +312,21 @@ class HomeInterface(QWidget):
         style_layout.addWidget(QtWidgets.QLabel("Phong cách dịch"))
         self.translation_style_combo = QtWidgets.QComboBox()
         self.translation_style_combo.addItems(TRANSLATION_STYLES)
+        self.translation_style_combo.setCurrentIndex(12)
+        self.translation_style_combo.currentTextChanged.connect(
+            self._translation_mode_changed
+        )
         style_layout.addWidget(self.translation_style_combo, 1)
         settings_outer.addWidget(self.translation_style_panel)
+        self.translation_mode_hint = QtWidgets.QLabel()
+        self.translation_mode_hint.setObjectName("ocrHelperText")
+        self.translation_mode_hint.setWordWrap(True)
+        settings_outer.addWidget(self.translation_mode_hint)
+        self._translation_mode_changed(
+            self.translation_style_combo.currentText()
+        )
         self.translation_style_panel.hide()
+        self.translation_mode_hint.hide()
 
         self.language_status = QtWidgets.QLabel(
             "Tự động sẽ dùng Gemini để nhận diện ngôn ngữ sub cứng trước khi OCR."
@@ -345,7 +361,7 @@ class HomeInterface(QWidget):
         task_column.addWidget(self.task_list_component, 1)
         task_list_layout.addLayout(task_column)
         task_list_container.setLayout(task_list_layout)
-        right_layout.addWidget(task_list_container, 1)  # 占满剩余空间
+        left_layout.addWidget(task_list_container, 2)
         
         # 操作按钮容器
         button_container = CardWidget(self)
@@ -369,6 +385,17 @@ class HomeInterface(QWidget):
         self.delete_task_button.setIcon(FluentIcon.DELETE)
         self.delete_task_button.clicked.connect(self._delete_selected_task)
         button_layout.addWidget(self.delete_task_button)
+
+        self.refresh_queue_button = PushButton("Làm mới", self)
+        self.refresh_queue_button.setIcon(FluentIcon.SYNC)
+        self.refresh_queue_button.setToolTip(
+            "Đưa tác vụ đã dừng, lỗi hoặc hoàn tất về Chờ xử lý; "
+            "giữ nguyên video và vùng OCR."
+        )
+        self.refresh_queue_button.clicked.connect(
+            self._refresh_queue_tasks
+        )
+        button_layout.addWidget(self.refresh_queue_button)
         
         self.run_button = PushButton("Chạy hàng đợi", self)
         self.run_button.setIcon(FluentIcon.PLAY)
@@ -389,10 +416,11 @@ class HomeInterface(QWidget):
         self._set_result_actions(False)
         
         button_container.setLayout(button_layout)
-        right_layout.addWidget(button_container)
+        left_layout.addWidget(button_container)
 
         main_layout.addLayout(right_layout, 1)
         main_layout.addLayout(left_layout, 2)
+        main_layout.addLayout(result_column, 1)
         self._surface_widgets = (
             output_container,
             settings_container,
@@ -408,16 +436,17 @@ class HomeInterface(QWidget):
         )
 
     def apply_theme(self, dark: bool):
-        background = "#0b111a" if dark else "#eef3f8"
-        surface = "#101925" if dark else "#ffffff"
-        elevated = "#142131" if dark else "#e8f0f7"
-        border = "#2a3a4e" if dark else "#c5d1dd"
-        text = "#edf5fc" if dark else "#172333"
-        muted = "#8fa2b7" if dark else "#52677b"
+        t = enterprise_tokens(dark)
+        background = t["bg"]
+        surface = t["surface"]
+        elevated = t["surface_strong"]
+        border = t["border"]
+        text = t["text"]
+        muted = t["muted"]
         self.setStyleSheet(
             f"#HomeInterface, #GeminiSubtitleInterface {{ background:{background}; }}"
             f"#ocrPageHeader {{ background:{surface}; border:1px solid {border};"
-            "border-left:4px solid #28bfd2; border-radius:8px; }}"
+            "border-left:4px solid #28bfd2; border-radius:14px; }}"
             f"QLabel#ocrPageTitle {{ color:{text}; background:transparent;"
             "font-size:15px; font-weight:800; }}"
             f"QLabel#ocrPageHint {{ color:{muted}; background:transparent;"
@@ -425,6 +454,10 @@ class HomeInterface(QWidget):
             f"QLabel#ocrSectionTitle {{ color:{text}; background:{elevated};"
             "border-left:3px solid #28bfd2; border-radius:4px;"
             "padding:5px 8px; font-size:11px; font-weight:800; }}"
+            f"QWidget#ocrVideoPreview CardWidget#videoContainer {{ background:{surface}; border:1px solid {border}; border-radius:14px; }}"
+            f"QWidget#ocrVideoPreview QWidget#blackContainer, QWidget#ocrVideoPreview QLabel#videoDisplay {{ background:{t['preview']}; border-radius:12px; color:{muted}; }}"
+            f"QPushButton {{ border-radius:9px; font-weight:700; min-height:31px; padding:6px 11px; }}"
+            f"QPushButton:hover {{ background:{t['accent_soft']}; border-color:{t['accent']}; }}"
         )
         self._page_header.setStyleSheet(
             f"background:{surface}; border:1px solid {border};"
@@ -448,7 +481,7 @@ class HomeInterface(QWidget):
                 "padding:5px 8px; font-size:11px; font-weight:800;"
             )
         surface_style = (
-            f"background:{surface}; border:1px solid {border}; border-radius:8px;"
+            f"background:{surface}; border:1px solid {border}; border-radius:14px;"
         )
         for widget in getattr(self, "_surface_widgets", ()):
             widget.setStyleSheet(
@@ -456,13 +489,13 @@ class HomeInterface(QWidget):
             )
         self.output_text.setStyleSheet(
             f"QPlainTextEdit {{ background:{'#080d14' if dark else '#f8fbfd'};"
-            f"color:{text}; border:1px solid {border}; border-radius:6px;"
-            "font:11px Consolas; padding:5px; }}"
+            f"color:{text}; border:1px solid {border}; border-radius:10px;"
+            "font:11px Consolas; padding:8px; }}"
         )
         self.result_text.setStyleSheet(
             f"QPlainTextEdit {{ background:{'#080d14' if dark else '#f8fbfd'};"
-            f"color:{text}; border:1px solid {border}; border-radius:6px;"
-            "font:11px Consolas; padding:5px; }}"
+            f"color:{text}; border:1px solid {border}; border-radius:10px;"
+            "font:11px Consolas; padding:8px; }}"
         )
         if hasattr(self, "task_list_component"):
             self.task_list_component.setStyleSheet(
@@ -480,8 +513,13 @@ class HomeInterface(QWidget):
             )
     
     def _toggle_translation_style(self):
-        self.translation_style_panel.setVisible(
-            bool(self.target_language_combo.currentData())
+        visible = bool(self.target_language_combo.currentData())
+        self.translation_style_panel.setVisible(visible)
+        self.translation_mode_hint.setVisible(visible)
+
+    def _translation_mode_changed(self, value):
+        self.translation_mode_hint.setText(
+            translation_mode_description(value)
         )
 
     def _source_language_changed(self):
@@ -504,10 +542,10 @@ class HomeInterface(QWidget):
         self, _checked=False, *, run_after=False
     ):
         if self._language_thread is not None:
-            return
+            return False
         if self._last_preview_frame is None:
             self.append_output("Hãy chọn video trước khi nhận diện ngôn ngữ.")
-            return
+            return False
         index = self.task_list_component.get_current_task_index()
         areas = self.task_list_component.get_task_option(
             index, TaskOptions.SUB_AREAS, []
@@ -522,6 +560,8 @@ class HomeInterface(QWidget):
                 max(2, int(area.width)),
                 max(2, int(area.height)),
             )
+        sample_frame = self._build_language_contact_sheet(crop)
+        worker_crop = None if sample_frame is not self._last_preview_frame else crop
         self._run_after_language_detection = run_after
         self.detect_language_button.setEnabled(False)
         self.language_status.setText(
@@ -529,7 +569,7 @@ class HomeInterface(QWidget):
         )
         self._language_thread = QThread(self)
         self._language_worker = GeminiLanguageDetectionWorker(
-            self._last_preview_frame, crop
+            sample_frame, worker_crop
         )
         self._language_worker.moveToThread(self._language_thread)
         self._language_thread.started.connect(self._language_worker.run)
@@ -547,6 +587,93 @@ class HomeInterface(QWidget):
             self._language_detection_thread_finished
         )
         self._language_thread.start()
+        return True
+
+    def _build_language_contact_sheet(self, crop):
+        """Build a text-rich multi-frame sheet for reliable script detection."""
+        if not self.video_path or not os.path.isfile(self.video_path):
+            return self._last_preview_frame
+        capture = cv2.VideoCapture(self.video_path)
+        try:
+            frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            samples = []
+            for ratio in (
+                0.04, 0.12, 0.20, 0.28, 0.36, 0.44, 0.52,
+                0.60, 0.68, 0.76, 0.84, 0.92,
+            ):
+                capture.set(cv2.CAP_PROP_POS_FRAMES, int(frame_count * ratio))
+                ok, frame = capture.read()
+                if not ok:
+                    continue
+                if crop:
+                    x, y, width, height = crop
+                    # OCR boxes are often drawn tightly around one caption.
+                    # Language detection benefits from a little context and
+                    # must not receive glyphs cut at the left/right edges.
+                    pad_x = round(width * 0.18)
+                    pad_y = round(height * 0.30)
+                    x = max(0, x - pad_x)
+                    y = max(0, y - pad_y)
+                    width = min(
+                        frame.shape[1] - x, width + pad_x * 2
+                    )
+                    height = min(
+                        frame.shape[0] - y, height + pad_y * 2
+                    )
+                    frame = frame[y : y + height, x : x + width]
+                if frame.size == 0:
+                    continue
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                edge_density = (
+                    cv2.countNonZero(cv2.Canny(gray, 80, 180))
+                    / max(1, gray.size)
+                )
+                sharpness = cv2.Laplacian(
+                    gray, cv2.CV_64F
+                ).var()
+                score = edge_density * 1000 + min(500, sharpness / 10)
+                target_width = min(720, frame.shape[1])
+                scale = target_width / max(1, frame.shape[1])
+                samples.append(
+                    (
+                        score,
+                        ratio,
+                        cv2.resize(
+                        frame,
+                        (
+                            target_width,
+                            max(24, round(frame.shape[0] * scale)),
+                        ),
+                        interpolation=cv2.INTER_AREA,
+                        ),
+                    )
+                )
+            if not samples:
+                return self._last_preview_frame
+            # Keep the six crops most likely to contain crisp subtitle glyphs,
+            # then restore chronological order for easier model inspection.
+            samples = sorted(samples, key=lambda item: item[0], reverse=True)[:6]
+            samples = [
+                image
+                for _, _, image in sorted(
+                    samples, key=lambda item: item[1]
+                )
+            ]
+            common_width = min(image.shape[1] for image in samples)
+            samples = [
+                cv2.resize(
+                    image,
+                    (
+                        common_width,
+                        round(image.shape[0] * common_width / image.shape[1]),
+                    ),
+                    interpolation=cv2.INTER_AREA,
+                )
+                for image in samples
+            ]
+            return cv2.vconcat(samples)
+        finally:
+            capture.release()
 
     def _language_detected(self, language, code):
         self._detected_source_code = code
@@ -556,9 +683,12 @@ class HomeInterface(QWidget):
         )
 
     def _language_detection_failed(self, message):
+        was_run_after = self._run_after_language_detection
         self.language_status.setText(f"Không thể nhận diện: {message}")
         self.append_output(f"Gemini: {message}")
         self._run_after_language_detection = False
+        if was_run_after:
+            self._on_processing_state_changed(False)
 
     def _language_detection_thread_finished(self):
         should_run = (
@@ -571,6 +701,8 @@ class HomeInterface(QWidget):
         self.detect_language_button.setEnabled(True)
         if should_run:
             QTimer.singleShot(0, self.run_button_clicked)
+        elif self.running_task:
+            self._on_processing_state_changed(False)
 
     def _set_result_actions(self, enabled):
         self.edit_result_button.setEnabled(enabled)
@@ -639,7 +771,17 @@ class HomeInterface(QWidget):
         path = os.path.join(
             folder, f"ocr_translated_{int(time.time())}.srt"
         )
-        Path(path).write_text(content.strip() + "\n", encoding="utf-8")
+        duration = (
+            self.frame_count / self.fps
+            if self.frame_count and self.fps
+            else 0.0
+        )
+        try:
+            content = normalize_srt_content(content, duration)
+        except ValueError as exc:
+            self._translation_failed(str(exc))
+            return
+        Path(path).write_text(content, encoding="utf-8")
         self.language_status.setText("Dịch hoàn tất.")
         self._show_subtitle_result(path)
 
@@ -785,12 +927,54 @@ class HomeInterface(QWidget):
         index = self.task_list_component.get_current_task_index()
         if index < 0:
             return
+        task = self.task_list_component.get_task(index)
         if self.running_task and index == self.current_processing_task_index:
             self.append_output(
                 "Không thể xóa tác vụ đang xử lý. Hãy bấm Dừng trước."
             )
             return
+        if task:
+            answer = QtWidgets.QMessageBox.question(
+                self,
+                "Xóa tác vụ?",
+                f"Xóa “{task.name}” khỏi hàng đợi?",
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+                QtWidgets.QMessageBox.No,
+            )
+            if answer != QtWidgets.QMessageBox.Yes:
+                return
         self.task_list_component.delete_task(index)
+        self._refresh_action_state()
+
+    def _refresh_queue_tasks(self):
+        if self.running_task:
+            return
+        index = self.task_list_component.get_current_task_index()
+        if index >= 0:
+            targets = [index]
+        else:
+            targets = [
+                task_index
+                for task_index, task
+                in enumerate(self.task_list_component.get_all_tasks())
+                if task.status != TaskStatus.PENDING
+            ]
+        refreshed = 0
+        for task_index in targets:
+            task = self.task_list_component.get_task(task_index)
+            if not task or task.status == TaskStatus.PROCESSING:
+                continue
+            task.output_path = None
+            self.task_list_component.update_task_progress(task_index, 0)
+            self.task_list_component.update_task_status(
+                task_index, TaskStatus.PENDING
+            )
+            refreshed += 1
+        if refreshed:
+            self.append_output(
+                f"Đã làm mới {refreshed} tác vụ; có thể chạy lại "
+                "mà không cần tải video lần nữa."
+            )
         self._refresh_action_state()
 
     def _refresh_action_state(self):
@@ -799,14 +983,15 @@ class HomeInterface(QWidget):
         index = self.task_list_component.get_current_task_index()
         task = self.task_list_component.get_task(index)
         has_selection = task is not None
-        selected_is_running = (
-            self.running_task and index == self.current_processing_task_index
-        )
         self.edit_area_button.setEnabled(
-            has_selection and not selected_is_running
+            has_selection and not self.running_task
         )
         self.delete_task_button.setEnabled(
-            has_selection and not selected_is_running
+            has_selection and not self.running_task
+        )
+        self.refresh_queue_button.setEnabled(
+            not self.running_task
+            and bool(self.task_list_component.get_all_tasks())
         )
         self.run_button.setEnabled(
             not self.running_task
@@ -818,6 +1003,27 @@ class HomeInterface(QWidget):
     @Slot(bool)
     def _on_processing_state_changed(self, running):
         self.running_task = running
+        # Processing uses a snapshot of all settings. Mutating task/options
+        # while a worker is active creates mismatched regions, languages and
+        # output paths. Playback and log scrolling remain available because
+        # they are read-only and useful for monitoring.
+        if hasattr(self, "_settings_container"):
+            self._settings_container.setEnabled(not running)
+        if hasattr(self, "task_list_component"):
+            self.task_list_component.table.setEnabled(not running)
+        for widget_name in (
+            "file_button",
+            "edit_area_button",
+            "delete_task_button",
+            "refresh_queue_button",
+            "run_button",
+        ):
+            widget = getattr(self, widget_name, None)
+            if widget is not None:
+                widget.setEnabled(not running)
+        self.video_display_component.set_dragger_enabled(not running)
+        if running:
+            self._set_result_actions(False)
         self._refresh_action_state()
 
     def _convert_preview_areas(self, video_path, areas):
@@ -914,16 +1120,19 @@ class HomeInterface(QWidget):
         return selections
 
     def _default_ocr_area(self):
-        """One editable region near the lower part of the visible video."""
+        """A narrow, editable subtitle strip near the bottom of the video."""
         left = getattr(self, "border_left", 0.0)
         top = getattr(self, "border_top", 0.0)
         width = getattr(self, "scaled_width", 1.0) or 1.0
         height = getattr(self, "scaled_height", 1.0) or 1.0
+        # Let the box overhang the video slightly, like the reference UI. This
+        # makes subtitles close to either edge easier to include while keeping
+        # the default vertically tight enough to avoid faces and watermarks.
         return SubtitleArea(
-            top + height * 0.72,
-            top + height * 0.96,
-            left + width * 0.05,
-            left + width * 0.95,
+            max(0.0, top + height * 0.78),
+            min(1.0, top + height * 0.98),
+            max(0.0, left - width * 0.06),
+            min(1.0, left + width * 1.06),
         )
 
     
@@ -1065,6 +1274,7 @@ class HomeInterface(QWidget):
     def stop_button_clicked(self):
         try:
             self.running_task = False
+            self._run_after_language_detection = False
             for pid in self.running_sub_process_pids:
                 ProcessManager.instance().terminate_by_pid(pid)
             running_process = self.running_process
@@ -1082,11 +1292,18 @@ class HomeInterface(QWidget):
         if not self.task_list_component.get_pending_tasks():
             self.append_output(tr['SubtitleExtractorGUI']['OpenVideoFirst'])
             return
+        if config.mode.value == "accurate":
+            self.append_output(
+                "Chế độ chính xác quét từng frame nên chậm hơn nhiều; "
+                "tiến độ quét sẽ chạy từ 0–45% trước khi tổng hợp OCR."
+            )
         if (
             self.source_language_combo.currentData() == "auto"
             and not self._detected_source_code
         ):
-            self._start_language_detection(run_after=True)
+            self._on_processing_state_changed(True)
+            if not self._start_language_detection(run_after=True):
+                self._on_processing_state_changed(False)
             return
             
         try:
@@ -1174,14 +1391,14 @@ class HomeInterface(QWidget):
                                 task.output_path = output_path
                                 self.task_list_component.update_task_status(self.current_processing_task_index, TaskStatus.COMPLETED)
                                 self.subtitle_result_signal.emit(output_path)
-                            else:
+                            elif task and task.status == TaskStatus.PROCESSING:
                                 self.task_list_component.update_task_status(self.current_processing_task_index, TaskStatus.FAILED)
                             
                         except Exception as e:
                             print(e)
                             self.append_output(f"Error: {e}")
                             # 更新任务状态为失败
-                            if self.current_processing_task_index >= 0:
+                            if self.running_task and self.current_processing_task_index >= 0:
                                 self.task_list_component.update_task_status(self.current_processing_task_index, TaskStatus.FAILED)
                             break
                         finally:
@@ -1252,16 +1469,19 @@ class HomeInterface(QWidget):
             target=HomeInterface.extractor_process,
             args=(subtitle_extractor_remote_caller.queue, video_path, output_path, options)
         )
+        process_key = None
         try:
             if not self.running_task:
                 return process
             process.start()
-            ProcessManager.instance().add_process(process)
+            process_key = ProcessManager.instance().add_process(process)
             self.running_process = process
             process.join()
             print(f"Process exited with code {process.exitcode}")
         finally:
             subtitle_extractor_remote_caller.stop()
+            if process_key:
+                ProcessManager.instance().remove_process(process_key)
         return process
 
     @Slot()
@@ -1280,7 +1500,17 @@ class HomeInterface(QWidget):
         try:
             # 更新任务进度（加权：帧提取5% + OCR 90% + 后处理5%）
             if self.current_processing_task_index >= 0:
-                displayed = min(100, int(progress_remover * 0.9 + progress_finder * 0.05 + progress_post * 0.05))
+                if config.mode.value == "accurate":
+                    displayed = min(
+                        100,
+                        int(
+                            progress_finder * 0.45
+                            + progress_remover * 0.50
+                            + progress_post * 0.05
+                        ),
+                    )
+                else:
+                    displayed = min(100, int(progress_remover * 0.9 + progress_finder * 0.05 + progress_post * 0.05))
                 # 确保进度不会回退
                 if not hasattr(self, '_last_task_progress'):
                     self._last_task_progress = {}
@@ -1346,6 +1576,13 @@ class HomeInterface(QWidget):
     def load_video(self, video_path):
         self._pause_preview()
         self.video_path = video_path
+        self._detected_source_code = ""
+        if hasattr(self, "source_language_combo") and (
+            self.source_language_combo.currentData() == "auto"
+        ):
+            self.language_status.setText(
+                "Tự động sẽ nhận diện lại ngôn ngữ sub cứng cho video này."
+            )
         if self.video_cap:
             self.video_cap.release()
             self.video_cap = None

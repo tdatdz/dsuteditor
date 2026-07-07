@@ -59,13 +59,13 @@ class ExportCard(ToolCard):
         self.content_layout.addWidget(self._path)
 
         folder_actions = QHBoxLayout()
-        choose_folder = PushButton("Chọn thư mục")
-        choose_folder.setIcon(FluentIcon.FOLDER)
-        choose_folder.clicked.connect(self._choose_folder)
-        default_folder = PushButton("Đặt mặc định")
-        default_folder.clicked.connect(self._set_default_folder)
-        folder_actions.addWidget(choose_folder)
-        folder_actions.addWidget(default_folder)
+        self._choose_folder_button = PushButton("Chọn thư mục")
+        self._choose_folder_button.setIcon(FluentIcon.FOLDER)
+        self._choose_folder_button.clicked.connect(self._choose_folder)
+        self._default_folder_button = PushButton("Đặt mặc định")
+        self._default_folder_button.clicked.connect(self._set_default_folder)
+        folder_actions.addWidget(self._choose_folder_button)
+        folder_actions.addWidget(self._default_folder_button)
         self.content_layout.addLayout(folder_actions)
 
         self._export = PrimaryPushButton("Xuất video")
@@ -120,9 +120,14 @@ class ExportCard(ToolCard):
             self, "Chọn thư mục lưu video", self._base_folder
         )
         if folder:
-            self._base_folder = os.path.normpath(folder)
-            self._save_options()
-            self._refresh_path_label()
+            self.set_base_folder(folder)
+
+    def set_base_folder(self, folder: str) -> None:
+        if not folder:
+            return
+        self._base_folder = os.path.normpath(folder)
+        self._save_options()
+        self._refresh_path_label()
 
     def _set_default_folder(self) -> None:
         self._base_folder = os.path.join(APP_ROOT, "output")
@@ -166,8 +171,7 @@ class ExportCard(ToolCard):
         self._last_output_path = output_path
         self._path.setText(output_path)
         self._progress.setValue(0)
-        self._export.setEnabled(False)
-        self._cancel.setVisible(True)
+        self._set_exporting(True)
         LogService.instance().info("Bắt đầu export H.264...")
         self._process.start(command.program, command.arguments)
         if not self._process.waitForStarted(3000):
@@ -203,8 +207,16 @@ class ExportCard(ToolCard):
             self._process.waitForFinished(2000)
 
     def _restore_buttons(self) -> None:
-        self._export.setEnabled(True)
-        self._cancel.setVisible(False)
+        self._set_exporting(False)
+
+    def _set_exporting(self, exporting: bool) -> None:
+        self._quality.setEnabled(not exporting)
+        self._resolution.setEnabled(not exporting)
+        self._filename.setEnabled(not exporting)
+        self._choose_folder_button.setEnabled(not exporting)
+        self._default_folder_button.setEnabled(not exporting)
+        self._export.setEnabled(not exporting)
+        self._cancel.setVisible(exporting)
 
     @staticmethod
     def _unique_output_path(folder: str, stem: str) -> str:

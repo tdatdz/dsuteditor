@@ -29,6 +29,13 @@ class VideoDisplayComponent(QWidget):
         self.resize_edge = None
         self.edge_size = 10  # 调整大小的边缘区域
         self.enable_mouse_events = True  # 控制是否启用鼠标事件
+        self.subtitle_sample_text = ""  # optional label drawn inside active selection
+        self.subtitle_sample_style = None  # optional SubtitleStyle-like object for sample text
+        self.subtitle_sample_index = -1
+        self.selection_labels = []
+        self.selection_colors = []
+        self.allow_new_selection = True
+        self.reference_rects = []  # non-editable guide rectangles, e.g. OCR detection area
         
         # AB分区标记相关变量
         self.ab_sections = []  # 存储AB分区标记 [range(start, end), ...]
@@ -285,6 +292,16 @@ class VideoDisplayComponent(QWidget):
             video_display_width = self.video_display.width()
             video_display_height = self.video_display.height()
             current_frame = self.video_slider.value()
+            for reference in getattr(self, "reference_rects", []):
+                self._paint_reference_rect(
+                    painter,
+                    reference,
+                    scale_x,
+                    scale_y,
+                    video_display_width,
+                    video_display_height,
+                    current_frame,
+                )
             for i, rect in enumerate(self.selection_rects):
                 if not rect.in_ab_section(current_frame):
                     continue
@@ -303,7 +320,13 @@ class VideoDisplayComponent(QWidget):
                     else:
                         # 非活动选区使用黄色
                         pen = QtGui.QPen(QtGui.QColor(255, 255, 0))
-                pen.setWidth(2)
+                color_override = None
+                if i < len(getattr(self, "selection_colors", [])):
+                    color_override = self.selection_colors[i]
+                if color_override:
+                    pen = QtGui.QPen(QtGui.QColor(color_override))
+                    pen.setStyle(Qt.DashLine)
+                pen.setWidth(3 if color_override and i == self.active_selection_index else 2)
                 painter.setPen(pen)
                 
                 # 将比例坐标转换为像素坐标
@@ -314,6 +337,24 @@ class VideoDisplayComponent(QWidget):
                     int(rect.height * scale_y * video_display_height)
                 )
                 
+                sample_text = getattr(self, "subtitle_sample_text", "")
+                if sample_text and i == getattr(self, "subtitle_sample_index", -1):
+                    sample_pen = self._paint_subtitle_sample(painter, pixel_rect, sample_text)
+                    painter.setPen(sample_pen)
+
+                if i < len(getattr(self, "selection_labels", [])) and self.selection_labels[i]:
+                    label_color = QtGui.QColor(color_override or "#FFD54F")
+                    label_bg = QtGui.QColor(0, 0, 0, 125)
+                    label_rect = QRect(pixel_rect.left() + 6, pixel_rect.top() + 5, 56, 22)
+                    painter.fillRect(label_rect, label_bg)
+                    painter.setPen(label_color)
+                    painter.setFont(QtGui.QFont("Segoe UI", 9, QtGui.QFont.Bold))
+                    painter.drawText(
+                        label_rect.adjusted(4, 0, -4, 0),
+                        Qt.AlignVCenter | Qt.AlignLeft,
+                        self.selection_labels[i],
+                    )
+
                 # 绘制选择框
                 painter.drawRect(pixel_rect)
             
@@ -404,6 +445,105 @@ class VideoDisplayComponent(QWidget):
         
         # 更新显示
         self.video_display.setPixmap(pixmap_copy)
+
+    @staticmethod
+    def _sample_color(value, fallback):
+        color = QtGui.QColor(value if value else fallback)
+        return color if color.isValid() else QtGui.QColor(fallback)
+
+    def _paint_subtitle_sample(self, painter, pixel_rect: QRect, sample_text: str):
+        style = getattr(self, "subtitle_sample_style", None)
+        sample_pen = QtGui.QPen(QtGui.QColor(53, 215, 233), 2, Qt.DashLine)
+        rect = QRectF(pixel_rect)
+        text_rect = rect.adjusted(6, 3, -6, -3)
+
+        if style and getattr(style, "background_enabled", False):
+            background = self._sample_color(getattr(style, "background_color", "#000000"), "#000000")
+            background.setAlphaF(max(0.0, min(1.0, getattr(style, "background_opacity", 60) / 100)))
+            bg_size = max(0, min(20, int(getattr(style, "background_size", 2))))
+            bg_padding = bg_size
+            bg_rect = rect.adjusted(-bg_padding, -bg_padding, bg_padding, bg_padding)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(background)
+            painter.drawRoundedRect(bg_rect, 3, 3)
+        elif style is None:
+            background = QtGui.QColor(40, 44, 50, 95)
+            bg_rect = rect.adjusted(1, 1, -1, -1)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(background)
+            painter.drawRoundedRect(bg_rect, 3, 3)
+
+        style_name = getattr(style, "style", "outline") if style else "outline"
+        base_font_size = max(12, min(34, int(pixel_rect.height() * 0.34)))
+        if style:
+            size_ratio = max(0.45, min(2.4, getattr(style, "size", 38) / 38))
+            base_font_size = max(10, min(max(10, pixel_rect.height() - 6), int(base_font_size * size_ratio)))
+        font = QtGui.QFont(getattr(style, "font", "Segoe UI") if style else "Segoe UI")
+        font.setPixelSize(base_font_size)
+        font.setBold(style_name == "bold" or style is None)
+        font.setItalic(style_name == "italic")
+        painter.setFont(font)
+
+        shadow_enabled = bool(getattr(style, "shadow_enabled", style_name == "shadow")) if style else False
+        if shadow_enabled:
+            shadow = self._sample_color(getattr(style, "shadow_color", "#000000"), "#000000")
+            shadow.setAlpha(190)
+            depth = max(1, min(12, int(getattr(style, "shadow_depth", 4))))
+            painter.setPen(shadow)
+            painter.drawText(text_rect.translated(depth, depth), Qt.AlignCenter | Qt.TextWordWrap, sample_text)
+
+        outline_enabled = bool(getattr(style, "outline_enabled", style_name in ("outline", "bold"))) if style else True
+        if outline_enabled:
+            outline = self._sample_color(getattr(style, "outline_color", "#111111"), "#111111")
+            width = max(1, min(16, int(getattr(style, "outline_width", 2)) * 2))
+            painter.setPen(QtGui.QPen(outline, width))
+            painter.drawText(text_rect, Qt.AlignCenter | Qt.TextWordWrap, sample_text)
+
+        painter.setPen(self._sample_color(getattr(style, "color", "#FFFFFF") if style else "#FFFFFF", "#FFFFFF"))
+        painter.drawText(text_rect, Qt.AlignCenter | Qt.TextWordWrap, sample_text)
+        painter.setPen(sample_pen)
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(pixel_rect)
+        return sample_pen
+
+    def _paint_reference_rect(
+        self,
+        painter,
+        reference,
+        scale_x: float,
+        scale_y: float,
+        video_display_width: int,
+        video_display_height: int,
+        current_frame: int,
+    ) -> None:
+        if isinstance(reference, dict):
+            rect = reference.get("rect")
+            label = reference.get("label", "")
+            color = reference.get("color", "#FFD54F")
+        else:
+            rect = reference
+            label = ""
+            color = "#FFD54F"
+        if rect is None or not rect.in_ab_section(current_frame):
+            return
+        pixel_rect = QRect(
+            int(rect.xmin * scale_x * video_display_width),
+            int(rect.ymin * scale_y * video_display_height),
+            int(rect.width * scale_x * video_display_width),
+            int(rect.height * scale_y * video_display_height),
+        )
+        guide_color = self._sample_color(color, "#FFD54F")
+        fill = QtGui.QColor(guide_color)
+        fill.setAlpha(35)
+        painter.fillRect(pixel_rect, fill)
+        painter.setPen(QtGui.QPen(guide_color, 2, Qt.DashLine))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(pixel_rect)
+        if label:
+            label_rect = pixel_rect.adjusted(6, 4, -6, -4)
+            painter.setFont(QtGui.QFont("Segoe UI", 10, QtGui.QFont.Bold))
+            painter.setPen(guide_color)
+            painter.drawText(label_rect, Qt.AlignLeft | Qt.AlignTop, label)
     
     def selection_mouse_press(self, event):
         """鼠标按下事件处理"""
@@ -466,7 +606,7 @@ class VideoDisplayComponent(QWidget):
             return
         
         # 如果没有点击任何选区且是左键，开始绘制新选区
-        if clicked_index == -1 and event.button() == Qt.LeftButton:
+        if clicked_index == -1 and event.button() == Qt.LeftButton and self.allow_new_selection:
             self.is_drawing = True
             # VSE只保留一个选区
             self.selection_rects = []
@@ -714,6 +854,11 @@ class VideoDisplayComponent(QWidget):
         self.selection_rects = rects
         self.selection_rect = rects[-1] if rects else QRect()
         self.active_selection_index = len(rects) - 1
+        self.update_preview_with_rect()
+
+    def set_reference_rects(self, rects):
+        """Set non-editable guide rectangles drawn separately from selections."""
+        self.reference_rects = rects or []
         self.update_preview_with_rect()
     
     def load_selections_from_config(self):

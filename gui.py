@@ -9,6 +9,41 @@
 
 import sys
 import os
+
+# ``pythonw.exe`` and windowed PyInstaller builds start with stdout/stderr set
+# to None.  PaddleOCR/tqdm write progress from spawned OCR workers, so this
+# must run at module import time (not only inside main()).  Windows
+# multiprocessing imports this module again as ``__mp_main__``.
+_headless_log_stream = None
+
+
+def _configure_headless_logging():
+    """Provide every GUI/worker process with a valid UTF-8 output stream."""
+    global _headless_log_stream
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+
+    app_root = os.path.dirname(os.path.abspath(__file__))
+    log_path = os.environ.get(
+        "IMDSUT_LOG_FILE",
+        os.path.join(app_root, "logs", "app.log"),
+    )
+    log_path = os.path.abspath(log_path)
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    _headless_log_stream = open(
+        log_path,
+        "a",
+        encoding="utf-8",
+        buffering=1,
+    )
+    if sys.stdout is None:
+        sys.stdout = _headless_log_stream
+    if sys.stderr is None:
+        sys.stderr = _headless_log_stream
+
+
+_configure_headless_logging()
+
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 import configparser
 import cv2
@@ -32,6 +67,9 @@ from ui.home_editor_interface import HomeEditorInterface
 from ui.home_interface import HomeInterface
 from ui.gemini_subtitle_interface import GeminiSubtitleInterface
 from ui.timeline_sync_interface import TimelineSyncInterface
+from ui.tts_dubbing_interface import TTSDubbingInterface
+from ui.auto_render_interface import AutoRenderInterface
+from ui.enterprise_theme import enterprise_app_stylesheet, enterprise_tokens
 
 
 class ImDsutApp(MSFluentWindow):
@@ -47,7 +85,10 @@ class ImDsutApp(MSFluentWindow):
         setTheme(Theme.DARK if self._dark_mode else Theme.LIGHT)
         setThemeColor("#21b8ca")
 
-        self.setMinimumSize(1080, 700)
+        # Enterprise video-editing screens need enough horizontal room for
+        # sidebar + queue + preview. Below this width Qt starts compressing
+        # cards/tables and controls overlap each other.
+        self.setMinimumSize(1450, 780)
         self.setWindowTitle("I'm Dsut · Video Editor v" + VERSION)
         self._build_top_shell()
 
@@ -69,28 +110,38 @@ class ImDsutApp(MSFluentWindow):
 
         top_bar = QtWidgets.QWidget(shell)
         self._top_bar = top_bar
-        top_bar.setFixedHeight(58)
-        top_layout = QtWidgets.QHBoxLayout(top_bar)
-        top_layout.setContentsMargins(20, 0, 20, 0)
-        top_layout.setSpacing(18)
+        top_bar.setFixedHeight(92)
+        top_layout = QtWidgets.QVBoxLayout(top_bar)
+        top_layout.setContentsMargins(22, 10, 22, 8)
+        top_layout.setSpacing(6)
 
         logo = QtWidgets.QLabel("I’M DSUT")
         self._shell_logo = logo
+        logo.setText("🎬  I'M DSUT · Video Editor v" + VERSION)
         self.topNavigation = SegmentedWidget(top_bar)
         self.themeButton = PushButton()
-        self.themeButton.setFixedWidth(112)
+        self.themeButton.setFixedSize(118, 36)
         self.themeButton.clicked.connect(self._toggle_theme)
         ffmpeg_status = QtWidgets.QLabel("●  FFmpeg sẵn sàng")
         self._ffmpeg_status = ffmpeg_status
-        ocr_status = QtWidgets.QLabel("OCR tách biệt")
+        ocr_status = QtWidgets.QLabel("⊙  OCR tích hợp")
         self._ocr_status = ocr_status
 
-        top_layout.addWidget(logo)
-        top_layout.addWidget(self.topNavigation)
-        top_layout.addStretch()
-        top_layout.addWidget(self.themeButton)
-        top_layout.addWidget(ffmpeg_status)
-        top_layout.addWidget(ocr_status)
+        title_row = QtWidgets.QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(14)
+        title_row.addWidget(logo)
+        title_row.addStretch()
+        title_row.addWidget(self.themeButton)
+        title_row.addWidget(ffmpeg_status)
+        title_row.addWidget(ocr_status)
+        top_layout.addLayout(title_row)
+
+        nav_row = QtWidgets.QHBoxLayout()
+        nav_row.setContentsMargins(0, 0, 0, 0)
+        nav_row.setSpacing(0)
+        nav_row.addWidget(self.topNavigation, 1)
+        top_layout.addLayout(nav_row)
         shell_layout.addWidget(top_bar)
         shell_layout.addWidget(self.stackedWidget, 1)
 
@@ -108,32 +159,62 @@ class ImDsutApp(MSFluentWindow):
         self._apply_shell_theme()
         if hasattr(self, "homeEditorInterface"):
             self.homeEditorInterface.apply_theme(self._dark_mode)
+        if hasattr(self, "autoRenderInterface"):
+            self.autoRenderInterface.apply_theme(self._dark_mode)
         if hasattr(self, "homeInterface"):
             self.homeInterface.apply_theme(self._dark_mode)
         if hasattr(self, "geminiSubtitleInterface"):
             self.geminiSubtitleInterface.apply_theme(self._dark_mode)
+        if hasattr(self, "ttsDubbingInterface"):
+            self.ttsDubbingInterface.apply_theme(self._dark_mode)
+        if hasattr(self, "timelineSyncInterface") and hasattr(
+            self.timelineSyncInterface, "apply_theme"
+        ):
+            self.timelineSyncInterface.apply_theme(self._dark_mode)
+        if hasattr(self, "advancedSettingInterface") and hasattr(
+            self.advancedSettingInterface, "apply_theme"
+        ):
+            self.advancedSettingInterface.apply_theme(self._dark_mode)
 
     def _apply_shell_theme(self):
         dark = self._dark_mode
+        tokens = enterprise_tokens(dark)
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(enterprise_app_stylesheet(dark))
         self._top_bar.setStyleSheet(
-            "background:#0a0f17; border-bottom:1px solid #223044;"
-            if dark
-            else "background:#f7fafc; border-bottom:1px solid #cad5e2;"
+            f"background:{tokens['window']}; border-bottom:1px solid {tokens['border']};"
         )
         self._shell_logo.setStyleSheet(
-            "font-size:18px; font-weight:800; letter-spacing:1px;"
-            f"color:{'#f2f7fb' if dark else '#172333'};"
+            "font-size:18px; font-weight:900; letter-spacing:.4px;"
+            f"color:{tokens['text']}; background:transparent;"
         )
         self.themeButton.setText("Chế độ sáng" if dark else "Chế độ tối")
+        if hasattr(self, "topNavigation"):
+            self.topNavigation.setStyleSheet(
+                "SegmentedWidget { background:transparent; }"
+                "SegmentedItem {"
+                " background:transparent;"
+                f" color:{tokens['text_soft']};"
+                " border:1px solid transparent;"
+                " border-radius:0px; padding:8px 15px; font-weight:800;"
+                "}"
+                f"SegmentedItem:hover {{ background:{tokens['surface']}; border-color:transparent; }}"
+                "SegmentedItem:checked {"
+                f" background:transparent; color:{tokens['text']};"
+                " border:1px solid transparent;"
+                " border-bottom:3px solid #35d6e7;"
+                "}"
+            )
         self._ffmpeg_status.setStyleSheet(
-            "font-size:11px; color:#1b9b72;"
+            "font-size:12px; font-weight:700; color:#39d98a;"
             f"background:{'#10231f' if dark else '#e7f8f1'};"
-            "border:1px solid #39a985; border-radius:10px; padding:4px 9px;"
+            "border:1px solid #1d6f54; border-radius:8px; padding:8px 14px;"
         )
         self._ocr_status.setStyleSheet(
-            f"font-size:11px; color:{'#8ca0b6' if dark else '#52667b'};"
-            f"background:{'#111925' if dark else '#edf3f8'};"
-            "border:1px solid #8a9bae; border-radius:10px; padding:4px 9px;"
+            "font-size:12px; font-weight:700; color:#56a8ff;"
+            f"background:{tokens['surface']};"
+            f"border:1px solid {tokens['border']}; border-radius:8px; padding:8px 14px;"
         )
 
     def _lazy_check_update(self):
@@ -162,6 +243,11 @@ class ImDsutApp(MSFluentWindow):
         self.homeEditorInterface = HomeEditorInterface(self)
         self.homeEditorInterface.setObjectName("HomeEditorInterface")
 
+        self.autoRenderInterface = AutoRenderInterface(self)
+        self.autoRenderInterface.setObjectName("AutoRenderInterface")
+        if hasattr(self.homeEditorInterface, "_state"):
+            self.autoRenderInterface.bind_menu_state(self.homeEditorInterface._state)
+
         self.homeInterface = HomeInterface(self)
         self.homeInterface.setObjectName("HomeInterface")
         self.homeInterface.subtitle_ready.connect(
@@ -177,17 +263,26 @@ class ImDsutApp(MSFluentWindow):
         self.timelineSyncInterface = TimelineSyncInterface(self)
         self.timelineSyncInterface.setObjectName("TimelineSyncInterface")
 
+        self.ttsDubbingInterface = TTSDubbingInterface(self)
+        self.ttsDubbingInterface.setObjectName("TTSDubbingInterface")
+
         self.advancedSettingInterface = AdvancedSettingInterface(self)
         self.advancedSettingInterface.setObjectName("AdvancedSettingInterface")
 
         # 添加到主窗口作为子界面
         self.addSubInterface(self.homeEditorInterface, FluentIcon.HOME, "Menu")
+        self.addSubInterface(
+            self.autoRenderInterface,
+            FluentIcon.VIDEO,
+            "Auto Render Video",
+        )
         self.addSubInterface(self.homeInterface, FluentIcon.SEARCH, "Video OCR")
         self.addSubInterface(
             self.geminiSubtitleInterface,
             FluentIcon.ROBOT,
             "Lấy / dịch SRT/TXT",
         )
+        self.addSubInterface(self.ttsDubbingInterface, FluentIcon.MICROPHONE, "TTS Lồng tiếng")
         self.addSubInterface(self.timelineSyncInterface, FluentIcon.FONT, "Đồng bộ phụ đề")
         self.addSubInterface(
             self.advancedSettingInterface,
@@ -197,11 +292,22 @@ class ImDsutApp(MSFluentWindow):
         )
         interfaces = (
             (self.homeEditorInterface, "Menu"),
+            (self.autoRenderInterface, "Auto Render Video"),
             (self.homeInterface, "Video OCR"),
             (self.geminiSubtitleInterface, "Lấy / dịch SRT/TXT"),
+            (self.ttsDubbingInterface, "TTS Lồng tiếng"),
             (self.timelineSyncInterface, "Đồng bộ phụ đề"),
             (self.advancedSettingInterface, "Cài đặt"),
         )
+        nav_icons = {
+            self.homeEditorInterface.objectName(): FluentIcon.HOME,
+            self.autoRenderInterface.objectName(): FluentIcon.VIDEO,
+            self.homeInterface.objectName(): FluentIcon.SEARCH,
+            self.geminiSubtitleInterface.objectName(): FluentIcon.ROBOT,
+            self.ttsDubbingInterface.objectName(): FluentIcon.MICROPHONE,
+            self.timelineSyncInterface.objectName(): FluentIcon.FONT,
+            self.advancedSettingInterface.objectName(): FluentIcon.SETTING,
+        }
         for interface, title in interfaces:
             self.topNavigation.addItem(
                 interface.objectName(),
@@ -209,20 +315,27 @@ class ImDsutApp(MSFluentWindow):
                 onClick=lambda _checked=False, target=interface: self.switchTo(
                     target
                 ),
+                icon=nav_icons.get(interface.objectName()),
             )
         for item in self.topNavigation.items.values():
-            item.setFixedHeight(44)
+            item.setFixedHeight(42)
         self.topNavigation.setCurrentItem(self.homeEditorInterface.objectName())
         self.homeEditorInterface.apply_theme(self._dark_mode)
+        self.autoRenderInterface.apply_theme(self._dark_mode)
         self.homeInterface.apply_theme(self._dark_mode)
         self.geminiSubtitleInterface.apply_theme(self._dark_mode)
+        self.ttsDubbingInterface.apply_theme(self._dark_mode)
+        if hasattr(self.timelineSyncInterface, "apply_theme"):
+            self.timelineSyncInterface.apply_theme(self._dark_mode)
+        if hasattr(self.advancedSettingInterface, "apply_theme"):
+            self.advancedSettingInterface.apply_theme(self._dark_mode)
 
     def switchTo(self, interface: QWidget):
         super().switchTo(interface)
         if hasattr(self, "topNavigation"):
             self.topNavigation.setCurrentItem(interface.objectName())
-        if interface == self.homeEditorInterface:
-            QTimer.singleShot(0, self.homeEditorInterface.on_activated)
+        if hasattr(interface, "on_activated"):
+            QTimer.singleShot(0, interface.on_activated)
         if interface == self.advancedSettingInterface:
             QTimer.singleShot(222, lambda: self.advancedSettingInterface.macos_scrollarea_issue_workaround())
             # try again
@@ -239,6 +352,8 @@ class ImDsutApp(MSFluentWindow):
         # self.themeListener.terminate()
         # self.themeListener.deleteLater()
         ProcessManager().instance().terminate_all()
+        if hasattr(self, "autoRenderInterface"):
+            self.autoRenderInterface.shutdown()
         self.homeEditorInterface.shutdown()
         super().closeEvent(event)
 
@@ -247,11 +362,16 @@ class ImDsutApp(MSFluentWindow):
 
     def save_window_position(self):
         """保存窗口位置到配置文件"""
-        # 保存窗口位置和大小
-        config.set(config.windowX, self.x())
-        config.set(config.windowY, self.y())
-        config.set(config.windowW, self.width())
-        config.set(config.windowH, self.height())
+        # 保存窗口位置和大小；先夹到当前可见屏幕内，避免下次启动时窗口
+        # 因为 DPI/多屏切换或误拖动而半截跑到屏幕外。
+        rect = self.normalGeometry() if self.isMaximized() else self.geometry()
+        x, y, width, height = self._safe_window_geometry(
+            rect.x(), rect.y(), rect.width(), rect.height()
+        )
+        config.set(config.windowX, x)
+        config.set(config.windowY, y)
+        config.set(config.windowW, width)
+        config.set(config.windowH, height)
 
     def update_progress(self):
         # 定时器轮询更新进度（现在更新到视频滑块上）
@@ -275,21 +395,40 @@ class ImDsutApp(MSFluentWindow):
             width = config.windowW.value
             height = config.windowH.value
 
-            if not x or not y:
+            if x is None or y is None:
                 self.center_window()
                 return
 
-            # 确保窗口在屏幕内
-            screen_rect = QtWidgets.QApplication.primaryScreen().availableGeometry()
-            if (x >= 0 and y >= 0 and 
-                x + width <= screen_rect.width() and 
-                y + height <= screen_rect.height()):
-                self.setGeometry(x, y, width, height)
-            else:
-                self.center_window()
+            x, y, width, height = self._safe_window_geometry(x, y, width, height)
+            self.setGeometry(x, y, width, height)
         except Exception as e:
             print(e)
             self.center_window()
+
+    def _safe_window_geometry(self, x, y, width, height):
+        """Return a window geometry fully clamped inside an available screen."""
+        minimum = self.minimumSize()
+        width = max(minimum.width(), int(width or minimum.width()))
+        height = max(minimum.height(), int(height or minimum.height()))
+        x = int(x or 0)
+        y = int(y or 0)
+        candidate = QtCore.QRect(x, y, width, height)
+
+        screens = QtWidgets.QApplication.screens() or [QtWidgets.QApplication.primaryScreen()]
+        screen_rect = None
+        for screen in screens:
+            available = screen.availableGeometry()
+            if available.intersects(candidate) or available.contains(candidate.center()):
+                screen_rect = available
+                break
+        if screen_rect is None:
+            screen_rect = QtWidgets.QApplication.primaryScreen().availableGeometry()
+
+        width = min(width, screen_rect.width())
+        height = min(height, screen_rect.height())
+        x = max(screen_rect.left(), min(x, screen_rect.right() - width + 1))
+        y = max(screen_rect.top(), min(y, screen_rect.bottom() - height + 1))
+        return x, y, width, height
     
     def center_window(self):
         """将窗口居中显示"""
@@ -310,31 +449,6 @@ class ImDsutApp(MSFluentWindow):
 
 
 SubtitleExtractorGUI = ImDsutApp
-_headless_log_stream = None
-
-
-def _configure_headless_logging():
-    """Give pythonw/PyInstaller windowless builds a persistent error stream."""
-    global _headless_log_stream
-    if sys.stdout is not None and sys.stderr is not None:
-        return
-
-    log_path = os.environ.get(
-        "IMDSUT_LOG_FILE",
-        os.path.join(APP_ROOT, "logs", "app.log"),
-    )
-    log_path = os.path.abspath(log_path)
-    os.makedirs(os.path.dirname(log_path), exist_ok=True)
-    _headless_log_stream = open(
-        log_path,
-        "a",
-        encoding="utf-8",
-        buffering=1,
-    )
-    if sys.stdout is None:
-        sys.stdout = _headless_log_stream
-    if sys.stderr is None:
-        sys.stderr = _headless_log_stream
 
 
 def main():

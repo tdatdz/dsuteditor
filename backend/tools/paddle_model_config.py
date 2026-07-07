@@ -41,7 +41,7 @@ class PaddleModelConfig:
         ]
         self.OTHER_LANG = [
             'ch', 'japan', 'korean', 'en', 'ta', 'kn', 'te', 'ka',
-            'chinese_cht',
+            'chinese_cht', 'th', 'el',
         ]
         self.MULTI_LANG = (self.LATIN_LANG + self.ARABIC_LANG + self.CYRILLIC_LANG
                            + self.DEVANAGARI_LANG + self.OTHER_LANG)

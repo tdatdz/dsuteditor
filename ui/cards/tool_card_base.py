@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from qfluentwidgets import CardWidget, SubtitleLabel
+from ui.enterprise_theme import enterprise_tokens
 
 
 class ToolCard(CardWidget):
@@ -36,10 +37,10 @@ class ToolCard(CardWidget):
 
         self._header = QWidget()
         self._header.setObjectName("toolCardHeader")
-        self._header.setFixedHeight(46)
+        self._header.setFixedHeight(48)
         self._header.setCursor(Qt.PointingHandCursor if collapsible else Qt.ArrowCursor)
         header_layout = QHBoxLayout(self._header)
-        header_layout.setContentsMargins(10, 0, 12, 0)
+        header_layout.setContentsMargins(12, 0, 12, 0)
         header_layout.setSpacing(9)
 
         number, display_title = self._split_title(title)
@@ -49,7 +50,7 @@ class ToolCard(CardWidget):
             badge.setFixedSize(25, 25)
             badge.setAlignment(Qt.AlignCenter)
             badge.setStyleSheet(
-                "background:#24bfd2; color:#061117; border-radius:6px;"
+                "background:#35d7e9; color:#061117; border-radius:7px;"
                 "font-size:12px; font-weight:800;"
             )
             header_layout.addWidget(badge)
@@ -116,18 +117,19 @@ class ToolCard(CardWidget):
 
     def apply_theme(self, dark: bool) -> None:
         self._dark_theme = dark
-        field_background = "#09111b" if dark else "#ffffff"
-        field_text = "#e8f0f7" if dark else "#172333"
-        field_border = "#304159" if dark else "#aab9c8"
-        disabled_background = "#111a25" if dark else "#dce5ed"
-        disabled_text = "#8495a8" if dark else "#4b6074"
-        checkbox_text = "#dce6f0" if dark else "#203448"
+        t = enterprise_tokens(dark)
+        field_background = t["field"]
+        field_text = t["text"]
+        field_border = t["border"]
+        disabled_background = t["disabled_bg"]
+        disabled_text = t["disabled_text"]
+        checkbox_text = t["text_soft"]
         self.setStyleSheet(
             "#editorToolCard {"
-            f"background:{'#101722' if dark else '#ffffff'};"
-            f"border:1px solid {'#2a394c' if dark else '#c7d3df'};"
-            "border-left:3px solid #32c9dc;"
-            "border-radius:8px;"
+            f"background:{t['surface']};"
+            f"border:1px solid {t['border']};"
+            "border-left:3px solid #35d7e9;"
+            "border-radius:12px;"
             "}"
             "#editorToolCard QLineEdit,"
             "#editorToolCard QComboBox,"
@@ -137,15 +139,20 @@ class ToolCard(CardWidget):
             f"background:{field_background};"
             f"color:{field_text};"
             f"border:1px solid {field_border};"
-            "border-radius:5px;"
+            "border-radius:8px;"
             "selection-background-color:#27b9cb;"
             f"selection-color:{'#071116' if dark else '#ffffff'};"
             "}"
             "#editorToolCard QLineEdit,"
-            "#editorToolCard QListWidget { padding:3px 7px; }"
+            "#editorToolCard QListWidget { padding:5px 8px; }"
             "#editorToolCard QComboBox,"
             "#editorToolCard QSpinBox,"
-            "#editorToolCard QDoubleSpinBox { padding:3px 5px; }"
+            "#editorToolCard QDoubleSpinBox { padding:5px 7px; min-height:28px; }"
+            "#editorToolCard QComboBox QAbstractItemView {"
+            f"background:{t['field_alt']}; color:{t['text']};"
+            f"border:1px solid {field_border}; border-radius:8px;"
+            "padding:4px; outline:0px; selection-background-color:#1f6f84;"
+            "}"
             "#editorToolCard QLineEdit:disabled,"
             "#editorToolCard QComboBox:disabled,"
             "#editorToolCard QSpinBox:disabled,"
@@ -153,7 +160,7 @@ class ToolCard(CardWidget):
             "#editorToolCard QListWidget:disabled {"
             f"background:{disabled_background};"
             f"color:{disabled_text};"
-            f"border:1px solid {'#293748' if dark else '#bcc8d3'};"
+            f"border:1px solid {t['border_soft']};"
             "}"
             "#editorToolCard QCheckBox {"
             f"color:{checkbox_text}; background:transparent;"
@@ -162,13 +169,13 @@ class ToolCard(CardWidget):
             f"color:{disabled_text}; background:transparent;"
             "}"
             "#editorToolCard QPushButton {"
-            f"background:{'#172331' if dark else '#ffffff'};"
-            f"color:{'#edf5fc' if dark else '#172333'};"
+            f"background:{t['surface_strong']};"
+            f"color:{t['text']};"
             f"border:1px solid {field_border};"
-            "border-radius:5px; padding:5px 8px; font-weight:600;"
+            "border-radius:8px; padding:6px 9px; font-weight:700;"
             "}"
             "#editorToolCard QPushButton:hover {"
-            f"background:{'#203044' if dark else '#e8f4f7'};"
+            f"background:{t['accent_soft']};"
             "border-color:#27b9cb;"
             "}"
             "#editorToolCard QPushButton:checked {"
@@ -176,16 +183,16 @@ class ToolCard(CardWidget):
             "}"
             "#editorToolCard QPushButton:disabled {"
             f"background:{disabled_background}; color:{disabled_text};"
-            f"border-color:{'#293748' if dark else '#c3ced8'};"
+            f"border-color:{t['border_soft']};"
             "}"
             "#editorToolCard QLabel#toolSectionTitle {"
-            f"background:{'#172433' if dark else '#dceff3'};"
-            f"color:{'#64dce9' if dark else '#17394a'};"
-            "border-left:3px solid #27b9cb; border-radius:3px;"
+            f"background:{t['surface_strong']};"
+            f"color:{t['accent']};"
+            "border-left:3px solid #35d7e9; border-radius:6px;"
             "padding:5px 7px; font-size:11px; font-weight:800;"
             "}"
             "#editorToolCard QLabel#toolSectionHelper {"
-            f"color:{'#8fa1b5' if dark else '#52677b'};"
+            f"color:{t['muted']};"
             "background:transparent; font-size:11px; padding:0 2px 2px 2px;"
             "}"
             "#editorToolCard QLabel#toolValueLabel {"
@@ -194,19 +201,19 @@ class ToolCard(CardWidget):
         )
         self._header.setStyleSheet(
             "#toolCardHeader {"
-            f"background:{'#141e2b' if dark else '#e8f0f7'};"
-            "border-radius:6px;"
+            f"background:{t['surface_alt']};"
+            "border-radius:11px;"
             "}"
         )
         self._content.setStyleSheet(
             "#toolCardContent {"
-            f"background:{'#0f1620' if dark else '#ffffff'};"
-            f"border-top:1px solid {'#223044' if dark else '#d4dee8'};"
+            f"background:{t['surface']};"
+            f"border-top:1px solid {t['border_soft']};"
             "}"
         )
         self._title_label.setStyleSheet(
             "font-size:13px; font-weight:700;"
-            f"color:{'#edf5fc' if dark else '#1b2a3a'};"
+            f"color:{t['text']};"
             "background:transparent; border:none; padding:0;"
         )
         self._chevron.setStyleSheet(
@@ -216,10 +223,18 @@ class ToolCard(CardWidget):
         for label in self._row_labels:
             label.setStyleSheet(
                 "font-size:12px; background:transparent;"
-                f"color:{'#bdc8d6' if dark else '#43566a'};"
+                f"color:{t['text_soft']};"
             )
         for control_type in (QComboBox, QSpinBox, QDoubleSpinBox):
             for control in self.findChildren(control_type):
+                if isinstance(control, QComboBox):
+                    control.setMaxVisibleItems(8)
+                    control.setMinimumContentsLength(8)
+                    view = control.view()
+                    if view:
+                        view.setMinimumWidth(max(220, control.width()))
+                        view.setMaximumHeight(272)
+                        view.setTextElideMode(Qt.ElideRight)
                 palette = control.palette()
                 for group in (QPalette.Active, QPalette.Inactive):
                     palette.setColor(group, QPalette.Text, QColor(field_text))
