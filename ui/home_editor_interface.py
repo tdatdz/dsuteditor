@@ -19,16 +19,16 @@ class HomeEditorInterface(QWidget):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 14, 18, 14)
-        root.setSpacing(12)
+        root.setSpacing(10)
 
         heading = QWidget()
         self._heading = heading
-        heading.setFixedHeight(40)
+        heading.setFixedHeight(44)
         heading_layout = QHBoxLayout(heading)
         heading_layout.setContentsMargins(0, 0, 0, 0)
-        title = QLabel("I’M DSUT  /  MENU")
+        title = QLabel("I’M DSUT · Menu")
         self._title = title
-        hint = QLabel("Editor video nhanh")
+        hint = QLabel("Chọn video, xem trước, chỉnh sửa và xuất trong một workspace")
         self._hint = hint
         heading_layout.addWidget(title)
         heading_layout.addSpacing(10)
@@ -38,7 +38,7 @@ class HomeEditorInterface(QWidget):
         splitter = QSplitter(Qt.Horizontal)
         self._splitter = splitter
         splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(10)
+        splitter.setHandleWidth(8)
 
         self.sidebar = EditorSidebar(self._state)
         splitter.addWidget(self.sidebar)
@@ -52,16 +52,22 @@ class HomeEditorInterface(QWidget):
         self.logs = LogsPanel()
         if not getattr(self.sidebar.export_card, "_expanded", False):
             self.sidebar.export_card.toggle()
-        bottom_row = QHBoxLayout()
+        bottom_dock = QWidget()
+        self._bottom_dock = bottom_dock
+        bottom_dock.setObjectName("menuBottomDock")
+        bottom_dock.setMaximumHeight(214)
+        bottom_dock.setMinimumHeight(164)
+        bottom_row = QHBoxLayout(bottom_dock)
+        bottom_row.setContentsMargins(0, 0, 0, 0)
         bottom_row.setSpacing(10)
-        bottom_row.addWidget(self.sidebar.export_card, 1)
-        bottom_row.addWidget(self.logs, 1)
-        right_layout.addWidget(self.preview, 7)
-        right_layout.addLayout(bottom_row, 3)
+        bottom_row.addWidget(self.sidebar.export_card, 3)
+        bottom_row.addWidget(self.logs, 2)
+        right_layout.addWidget(self.preview, 1)
+        right_layout.addWidget(bottom_dock, 0)
         splitter.addWidget(right)
-        splitter.setSizes([430, 1160])
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 3)
+        splitter.setSizes([350, 1100])
+        splitter.setStretchFactor(0, 24)
+        splitter.setStretchFactor(1, 76)
 
         root.addWidget(heading)
         root.addWidget(splitter, 1)
@@ -76,20 +82,19 @@ class HomeEditorInterface(QWidget):
         background = t["bg"]
         border = t["border_soft"]
         self.setStyleSheet(f"#HomeEditorInterface {{ background:{background}; }}")
-        self._heading.setStyleSheet(
-            f"background:{background}; border:none;"
-        )
+        self._heading.setStyleSheet(f"background:{background}; border:none;")
         self._right.setStyleSheet(f"background:{background};")
+        self._bottom_dock.setStyleSheet("QWidget#menuBottomDock { background:transparent; border:none; }")
         self._splitter.setStyleSheet(
             f"QSplitter::handle {{ background:{border}; margin:10px 3px; border-radius:4px; }}"
             f"QSplitter::handle:hover {{ background:{t['accent']}; }}"
         )
         self._title.setStyleSheet(
-            "font-size:17px; font-weight:800;"
+            "font-size:24px; font-weight:800;"
             f"color:{t['text']};"
         )
         self._hint.setStyleSheet(
-            "font-size:12px;"
+            "font-size:13px; font-weight:600;"
             f"color:{t['muted']};"
         )
         self.sidebar.apply_theme(dark)

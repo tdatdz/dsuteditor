@@ -192,12 +192,12 @@ class TTSDubbingInterface(QWidget):
         voice_grid.setColumnStretch(1, 3)
         voice_grid.setColumnStretch(3, 2)
         self.providerCombo = StableComboBox(self, visible_items=4, popup_width=340)
-        self.providerCombo.addItem("Edge TTS online · nhiều ngôn ngữ")
+        self.providerCombo.addItem("Edge TTS online")
         self.providerCombo.setItemData(self.providerCombo.count() - 1, "edge")
         if self._vieneu_available:
-            self.providerCombo.addItem("VieNeu local · giọng Việt")
+            self.providerCombo.addItem("VieNeu local")
             self.providerCombo.setItemData(self.providerCombo.count() - 1, "vieneu")
-        self.providerCombo.addItem("NghiTTS local · Piper ONNX")
+        self.providerCombo.addItem("NghiTTS local")
         self.providerCombo.setItemData(self.providerCombo.count() - 1, "nghitts")
         self.providerCombo.currentIndexChanged.connect(self._provider_changed)
         self.languageFilterCombo = StableComboBox(self, visible_items=10, popup_width=320)
@@ -424,6 +424,7 @@ class TTSDubbingInterface(QWidget):
         self.contentLayout = QVBoxLayout(self.contentWidget)
         self.contentLayout.setContentsMargins(0, 0, 0, 0)
         self.contentLayout.setSpacing(12)
+        self.contentLayout.setAlignment(Qt.AlignTop)
         self.scrollArea.setWidget(self.contentWidget)
 
         dashboard = QGridLayout()
@@ -432,25 +433,34 @@ class TTSDubbingInterface(QWidget):
         dashboard.setContentsMargins(0, 0, 0, 0)
         dashboard.setColumnStretch(0, 0)
         dashboard.setColumnStretch(1, 1)
+        dashboard.setColumnStretch(2, 1)
         self.contentLayout.addLayout(dashboard)
 
         left_pane = QWidget(self.contentWidget)
         left_pane.setObjectName("ttsLeftPane")
-        left_pane.setMinimumWidth(560)
-        left_pane.setMaximumWidth(650)
-        left_pane.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+        left_pane.setMinimumWidth(430)
+        left_pane.setMaximumWidth(520)
+        left_pane.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         left_column = QVBoxLayout(left_pane)
         left_column.setContentsMargins(0, 0, 0, 0)
         left_column.setSpacing(12)
         center_pane = QWidget(self.contentWidget)
         center_pane.setObjectName("ttsCenterPane")
-        center_pane.setMinimumWidth(0)
+        center_pane.setMinimumWidth(360)
         center_pane.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         center_column = QVBoxLayout(center_pane)
         center_column.setContentsMargins(0, 0, 0, 0)
         center_column.setSpacing(12)
+        right_pane = QWidget(self.contentWidget)
+        right_pane.setObjectName("ttsRightPane")
+        right_pane.setMinimumWidth(360)
+        right_pane.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        right_column = QVBoxLayout(right_pane)
+        right_column.setContentsMargins(0, 0, 0, 0)
+        right_column.setSpacing(12)
         dashboard.addWidget(left_pane, 0, 0)
         dashboard.addWidget(center_pane, 0, 1)
+        dashboard.addWidget(right_pane, 0, 2)
 
         self.inputCard, input_layout = self._create_card(
             "1. Dữ liệu đầu vào",
@@ -488,12 +498,12 @@ class TTSDubbingInterface(QWidget):
         voice_grid.setColumnStretch(1, 3)
         voice_grid.setColumnStretch(3, 2)
         self.providerCombo = StableComboBox(self, visible_items=4, popup_width=360)
-        self.providerCombo.addItem("Edge TTS online · nhiều ngôn ngữ")
+        self.providerCombo.addItem("Edge TTS online")
         self.providerCombo.setItemData(self.providerCombo.count() - 1, "edge")
         if self._vieneu_available:
-            self.providerCombo.addItem("VieNeu local · giọng Việt")
+            self.providerCombo.addItem("VieNeu local")
             self.providerCombo.setItemData(self.providerCombo.count() - 1, "vieneu")
-        self.providerCombo.addItem("NghiTTS local · Piper ONNX")
+        self.providerCombo.addItem("NghiTTS local")
         self.providerCombo.setItemData(self.providerCombo.count() - 1, "nghitts")
         self.providerCombo.currentIndexChanged.connect(self._provider_changed)
         self.languageFilterCombo = StableComboBox(self, visible_items=10, popup_width=320)
@@ -535,8 +545,8 @@ class TTSDubbingInterface(QWidget):
             "3. Xem trước & Timeline",
             "Xem nhanh video, câu đang chọn và nhịp timeline lồng tiếng.",
         )
-        media_row = QHBoxLayout()
-        media_row.setSpacing(12)
+        media_row = QVBoxLayout()
+        media_row.setSpacing(10)
         preview_layout.addLayout(media_row, 1)
 
         video_panel = QWidget(self)
@@ -559,7 +569,8 @@ class TTSDubbingInterface(QWidget):
             btn.setObjectName("ttsGhostButton")
             btn.setFixedWidth(42)
             video_controls.addWidget(btn)
-        self.previewTimeLabel = BodyLabel("00:00:00 / 00:00:00", self)
+        self.previewTimeLabel = BodyLabel("00:00 / 00:00", self)
+        self.previewTimeLabel.setMinimumWidth(88)
         video_controls.addWidget(self.previewTimeLabel)
         video_controls.addStretch()
         self.previewSpeedCombo = StableComboBox(self, visible_items=4, popup_width=120)
@@ -593,7 +604,7 @@ class TTSDubbingInterface(QWidget):
         self.followVideoCheck.setChecked(True)
         waveform_tabs.addWidget(self.followVideoCheck)
         waveform_layout.addLayout(waveform_tabs)
-        self.ttsWaveform = QLabel("00:00:00,000     ▂▃▄▅▆▇▆▅▄▃▂▂▃▄▅▆▇▆▅▄▃▂     00:00:00,000")
+        self.ttsWaveform = QLabel("00:00:00     ▂▃▄▅▆▇▆▅▄▃▂     00:00:00")
         self.ttsWaveform.setObjectName("ttsWaveform")
         self.ttsWaveform.setAlignment(Qt.AlignCenter)
         self.ttsWaveform.setMinimumHeight(92)
@@ -601,7 +612,7 @@ class TTSDubbingInterface(QWidget):
         cue_row = QHBoxLayout()
         cue_row.setSpacing(8)
         self.cueLabels: list[QLabel] = []
-        for text in ("00:00:00 - 00:00:03", "00:00:03 - 00:00:07", "00:00:07 - 00:00:11", "00:00:11 - 00:00:15"):
+        for text in ("00:00:00 - 00:00:03", "00:00:03 - 00:00:07", "00:00:07 - 00:00:11"):
             cue = QLabel(text)
             cue.setObjectName("ttsCuePill")
             cue.setAlignment(Qt.AlignCenter)
@@ -621,6 +632,7 @@ class TTSDubbingInterface(QWidget):
         srt_toolbar.addStretch()
         self.assignVoiceAllBtn = PushButton("Gán giọng cho tất cả", self)
         self.assignVoiceAllBtn.setEnabled(False)
+        self.assignVoiceAllBtn.setText("Gán tất cả")
         self.sortSrtCombo = StableComboBox(self, visible_items=4, popup_width=160)
         for text in ("Theo thứ tự", "Câu dài trước", "Câu lỗi trước"):
             self.sortSrtCombo.addItem(text)
@@ -632,9 +644,26 @@ class TTSDubbingInterface(QWidget):
         srt_toolbar.addWidget(self.srtSearchInput)
         srt_list_layout.addLayout(srt_toolbar)
 
+        quick_action_row = QHBoxLayout()
+        quick_action_row.setSpacing(8)
+        self.quickStartBtn = PrimaryPushButton("Bắt đầu lồng tiếng", self)
+        self.quickStartBtn.setObjectName("ttsStartButton")
+        self.quickStartBtn.setIcon(FluentIcon.PLAY)
+        self.quickStartBtn.clicked.connect(self._start_job)
+        self.quickStopBtn = PushButton("Dừng", self)
+        self.quickStopBtn.setObjectName("ttsStopButton")
+        self.quickStopBtn.setIcon(FluentIcon.CLOSE)
+        self.quickStopBtn.setEnabled(False)
+        self.quickStopBtn.clicked.connect(self._stop_job)
+        quick_action_row.addWidget(self.quickStartBtn, 4)
+        quick_action_row.addWidget(self.quickStopBtn, 1)
+        srt_list_layout.addLayout(quick_action_row)
+
         self.srtTable = QTableWidget(0, 7, self)
         self.srtTable.setObjectName("ttsSrtTable")
-        self.srtTable.setHorizontalHeaderLabels(["", "#", "Thời gian", "Nội dung phụ đề", "Giọng đọc", "Thời lượng", "Thao tác"])
+        self.srtTable.setHorizontalHeaderLabels(["", "#", "Thời gian", "Nội dung", "Giọng", "Dài", "Thao tác"])
+        self.srtTable.setColumnHidden(0, True)
+        self.srtTable.setColumnHidden(6, True)
         self.srtTable.verticalHeader().hide()
         self.srtTable.setAlternatingRowColors(False)
         self.srtTable.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -658,7 +687,7 @@ class TTSDubbingInterface(QWidget):
         self.selectedRowsLabel = BodyLabel("Đã chọn: 0/0", self)
         status_row.addWidget(self.selectedRowsLabel)
         srt_list_layout.addLayout(status_row)
-        center_column.addWidget(self.srtListCard, 1)
+        right_column.addWidget(self.srtListCard, 1)
 
         self.timingCard, timing_layout = self._create_card(
             "5. Timeline & âm thanh",
@@ -815,6 +844,14 @@ class TTSDubbingInterface(QWidget):
     def _format_ms_range(start_ms: int, end_ms: int) -> str:
         return f"{TTSDubbingInterface._format_ms(start_ms)} - {TTSDubbingInterface._format_ms(end_ms)}"
 
+    @staticmethod
+    def _format_ms_short(ms: int) -> str:
+        ms = max(0, int(ms))
+        total_seconds = ms // 1000
+        minutes, seconds = divmod(total_seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"
+
     def _load_srt_from_input(self) -> None:
         path = self.srtInput.text().strip()
         if path and os.path.exists(path):
@@ -895,7 +932,10 @@ class TTSDubbingInterface(QWidget):
                 text = str(item.get("text", "")).replace("\n", " ")
                 if len(text) > 24:
                     text = text[:24] + "…"
-                label.setText(f"{text}\n{self._format_ms_range(item['start_ms'], item['end_ms'])}")
+                label.setText(
+                    f"{text}\n"
+                    f"{self._format_ms_short(item['start_ms'])} - {self._format_ms_short(item['end_ms'])}"
+                )
             else:
                 label.setText("—")
 
@@ -911,10 +951,17 @@ class TTSDubbingInterface(QWidget):
         item = self._srt_items[row]
         text = str(item.get("text", "")).replace("\n", " ")
         self.ttsCurrentLine.setText(text or "Câu thoại trống.")
-        self.previewTimeLabel.setText(self._format_ms_range(item["start_ms"], item["end_ms"]))
-        self.ttsWaveform.setText(
-            f"{self._format_ms(item['start_ms'])}     ▂▃▄▅▆▇▆▅▄▃▂▂▃▄▅▆▇▆▅▄▃▂     {self._format_ms(item['end_ms'])}"
+        full_range = self._format_ms_range(item["start_ms"], item["end_ms"])
+        short_range = (
+            f"{self._format_ms_short(item['start_ms'])} / "
+            f"{self._format_ms_short(item['end_ms'])}"
         )
+        self.previewTimeLabel.setText(short_range)
+        self.previewTimeLabel.setToolTip(full_range)
+        self.ttsWaveform.setText(
+            f"{self._format_ms_short(item['start_ms'])}     ▂▃▄▅▆▇▆▅▄▃▂     {self._format_ms_short(item['end_ms'])}"
+        )
+        self.ttsWaveform.setToolTip(full_range)
         self.selectedRowsLabel.setText(f"Đã chọn: {len(rows)}/{len(self._srt_items)}")
 
     def _refresh_video_preview_text(self) -> None:
@@ -1235,6 +1282,10 @@ class TTSDubbingInterface(QWidget):
             self._refresh_audio_mix_state()
         self.startBtn.setEnabled(not running)
         self.stopBtn.setEnabled(running)
+        if hasattr(self, "quickStartBtn"):
+            self.quickStartBtn.setEnabled(not running)
+        if hasattr(self, "quickStopBtn"):
+            self.quickStopBtn.setEnabled(running)
         self.openOutBtn.setEnabled(
             (not running)
             and bool(self.outInput.text().strip())
@@ -1286,6 +1337,8 @@ class TTSDubbingInterface(QWidget):
         if self.worker:
             self.worker.cancel()
             self.stopBtn.setEnabled(False)
+            if hasattr(self, "quickStopBtn"):
+                self.quickStopBtn.setEnabled(False)
             self.resultSummary.setText(
                 "Đã yêu cầu dừng TTS; chờ tác vụ hiện tại kết thúc an toàn…"
             )

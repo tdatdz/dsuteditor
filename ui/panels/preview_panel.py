@@ -211,7 +211,7 @@ class PreviewPanel(QWidget):
     def __init__(self, state: VideoProjectState, parent=None):
         super().__init__(parent)
         self.setObjectName("PreviewPanel")
-        self.setMaximumHeight(620)
+        self.setMinimumHeight(420)
         self._state = state
         self._capture = None
         self._total_frames = 0

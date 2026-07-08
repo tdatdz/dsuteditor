@@ -1,0 +1,2034 @@
+{
+  "meta": {
+    "name": "I'M DSUT Video Editor - TTS Long Tieng / Tao giong noi UI Spec",
+    "base_canvas": {
+      "width": 1672,
+      "height": 941,
+      "unit": "px",
+      "density": "1x"
+    },
+    "source_image": "giao_diện_phần_mềm_lồng_tiếng_tts.png",
+    "purpose": "Recreate the TTS dubbing + text-to-speech page as a PySide6 Widgets/QSS SaaS-style desktop UI.",
+    "coordinate_rule": "All x/y/w/h values are based on a 1672x941 reference canvas. For other sizes, multiply x/w by width/1672 and y/h by height/941.",
+    "pixel_tolerance": "Aim for 2-4px tolerance for main panels, 4-8px for text/icon alignment, because this spec is reconstructed from a raster mockup rather than a Figma/vector file.",
+    "must_not": [
+      "Do not flood panels with cyan; cyan is CTA/accent only.",
+      "Do not create one-off styles per page; use shared tokens/components.",
+      "Do not make text smaller than 12px; target readable 13-16px.",
+      "Do not let bottom controls become taller than the main workspace.",
+      "Do not hide active/disabled/running/error states."
+    ]
+  },
+  "design_intent": {
+    "style": "Dark SaaS desktop workstation, high contrast, compact but readable, cyber-professional not flashy.",
+    "hierarchy": [
+      "Top navigation and service status",
+      "Page title and support actions",
+      "Three-column main workspace: input/voice, preview/timeline, dialogue/progress",
+      "Bottom output/action strip",
+      "Footer status"
+    ],
+    "focus_order": [
+      "Primary CTA",
+      "Center preview/timeline",
+      "Right dialogue list",
+      "Left voice/input setup",
+      "Bottom output settings"
+    ]
+  },
+  "tokens": {
+    "colors": {
+      "bg_app": "#08111B",
+      "bg_titlebar": "#07101A",
+      "bg_nav": "#0A1420",
+      "bg_panel": "#0D1927",
+      "bg_panel_alt": "#101F30",
+      "bg_card": "#122235",
+      "bg_card_hover": "#172B42",
+      "bg_card_active": "#123047",
+      "bg_input": "#0B1724",
+      "bg_input_alt": "#132236",
+      "bg_video": "#02070C",
+      "border_subtle": "#1D3145",
+      "border_default": "#29465F",
+      "border_strong": "#3B607C",
+      "border_active": "#39D0FF",
+      "text_primary": "#F4F8FC",
+      "text_secondary": "#B6C5D5",
+      "text_muted": "#7F93A8",
+      "text_disabled": "#5E7186",
+      "accent": "#39D0FF",
+      "accent_hover": "#54DBFF",
+      "accent_pressed": "#1CA7D8",
+      "accent_soft": "rgba(57,208,255,0.14)",
+      "success": "#19C37D",
+      "success_soft": "rgba(25,195,125,0.14)",
+      "warning": "#F3B64F",
+      "warning_soft": "rgba(243,182,79,0.14)",
+      "danger": "#F05D6C",
+      "danger_soft": "rgba(240,93,108,0.14)",
+      "info": "#4DA3FF",
+      "white": "#FFFFFF"
+    },
+    "gradients": {
+      "window": "linear-gradient(180deg, #08111B 0%, #0B1826 100%)",
+      "panel": "linear-gradient(180deg, #0F1D2D 0%, #0B1724 100%)",
+      "card": "linear-gradient(180deg, #14263A 0%, #0F1E2E 100%)",
+      "primary_button": "linear-gradient(180deg, #54DBFF 0%, #22BFEA 100%)",
+      "active_tab": "linear-gradient(180deg, rgba(57,208,255,0.14) 0%, rgba(57,208,255,0.06) 100%)",
+      "preview_overlay": "radial-gradient(circle at center, rgba(57,208,255,0.12), rgba(0,0,0,0.88))"
+    },
+    "typography": {
+      "font_family": "Segoe UI Variable, Segoe UI, Inter, Arial, sans-serif",
+      "app_title": {
+        "size": 18,
+        "weight": 700,
+        "line_height": 24,
+        "color": "text_primary"
+      },
+      "page_title": {
+        "size": 26,
+        "weight": 700,
+        "line_height": 34,
+        "color": "text_primary"
+      },
+      "panel_title": {
+        "size": 15,
+        "weight": 700,
+        "line_height": 20,
+        "color": "text_primary"
+      },
+      "section_title": {
+        "size": 16,
+        "weight": 700,
+        "line_height": 22,
+        "color": "text_primary"
+      },
+      "label": {
+        "size": 13,
+        "weight": 600,
+        "line_height": 18,
+        "color": "text_secondary"
+      },
+      "body": {
+        "size": 14,
+        "weight": 500,
+        "line_height": 20,
+        "color": "text_secondary"
+      },
+      "button": {
+        "size": 14,
+        "weight": 700,
+        "line_height": 20,
+        "color": "text_primary"
+      },
+      "meta": {
+        "size": 12,
+        "weight": 500,
+        "line_height": 16,
+        "color": "text_muted"
+      },
+      "mono": {
+        "font_family": "Cascadia Mono, Consolas, monospace",
+        "size": 12,
+        "weight": 500,
+        "line_height": 18
+      }
+    },
+    "radius": {
+      "xs": 4,
+      "sm": 6,
+      "md": 8,
+      "lg": 10,
+      "xl": 14,
+      "circle": 999
+    },
+    "spacing": {
+      "xs": 4,
+      "sm": 8,
+      "md": 12,
+      "lg": 16,
+      "xl": 24,
+      "xxl": 32
+    },
+    "border": {
+      "thin": 1,
+      "active": 1.5,
+      "focus": 2
+    },
+    "shadows": {
+      "panel": "0 8px 24px rgba(0,0,0,0.28)",
+      "card": "0 4px 14px rgba(0,0,0,0.22)",
+      "accent_glow": "0 0 0 1px rgba(57,208,255,0.45), 0 0 18px rgba(57,208,255,0.18)",
+      "button_primary": "0 8px 20px rgba(34,191,234,0.22)"
+    }
+  },
+  "component_defaults": {
+    "panel": {
+      "bg": "bg_panel",
+      "border": "border_default",
+      "radius": 10,
+      "padding": 14,
+      "shadow": "panel"
+    },
+    "card": {
+      "bg": "bg_card",
+      "border": "border_subtle",
+      "radius": 8,
+      "padding": 12,
+      "shadow": "card"
+    },
+    "input": {
+      "h": 32,
+      "bg": "bg_input",
+      "border": "border_default",
+      "border_focus": "border_active",
+      "radius": 6,
+      "padding_x": 12,
+      "text": "text_primary",
+      "placeholder": "text_muted"
+    },
+    "select": {
+      "h": 32,
+      "bg": "bg_input_alt",
+      "border": "border_default",
+      "radius": 6,
+      "arrow_color": "text_secondary"
+    },
+    "button_primary": {
+      "h": 52,
+      "bg": "primary_button",
+      "text": "#03111A",
+      "radius": 8,
+      "border": "#64E3FF",
+      "shadow": "button_primary"
+    },
+    "button_secondary": {
+      "h": 36,
+      "bg": "bg_card",
+      "text": "text_primary",
+      "radius": 7,
+      "border": "border_default"
+    },
+    "button_ghost": {
+      "h": 36,
+      "bg": "transparent",
+      "text": "text_secondary",
+      "radius": 7,
+      "border": "border_subtle"
+    },
+    "button_danger": {
+      "h": 52,
+      "bg": "danger_soft",
+      "text": "danger",
+      "radius": 8,
+      "border": "danger"
+    },
+    "status_chip": {
+      "h": 30,
+      "radius": 6,
+      "padding_x": 12,
+      "border": "border_default",
+      "bg": "#0B1724"
+    },
+    "slider": {
+      "track_h": 4,
+      "thumb": 10,
+      "track_bg": "#25394D",
+      "fill": "accent",
+      "thumb_fill": "#DFF8FF"
+    },
+    "table": {
+      "header_h": 44,
+      "row_h": 76,
+      "bg": "bg_panel",
+      "header_bg": "#10243A",
+      "row_bg": "#102034",
+      "row_active_bg": "#123850",
+      "border": "border_default"
+    }
+  },
+  "layout": {
+    "window": {
+      "x": 0,
+      "y": 0,
+      "w": 1672,
+      "h": 941,
+      "x_pct": 0.0,
+      "y_pct": 0.0,
+      "w_pct": 1.0,
+      "h_pct": 1.0
+    },
+    "title_bar": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 1672,
+        "h": 47,
+        "x_pct": 0.0,
+        "y_pct": 0.0,
+        "w_pct": 1.0,
+        "h_pct": 0.049947
+      },
+      "bg": "bg_titlebar",
+      "items": {
+        "menu_icon": {
+          "x": 15,
+          "y": 17,
+          "w": 18,
+          "h": 18,
+          "x_pct": 0.008971,
+          "y_pct": 0.018066,
+          "w_pct": 0.010766,
+          "h_pct": 0.019129
+        },
+        "title": {
+          "x": 55,
+          "y": 13,
+          "w": 280,
+          "h": 24,
+          "x_pct": 0.032895,
+          "y_pct": 0.013815,
+          "w_pct": 0.167464,
+          "h_pct": 0.025505
+        },
+        "status_ffmpeg": {
+          "x": 1228,
+          "y": 9,
+          "w": 130,
+          "h": 30,
+          "x_pct": 0.73445,
+          "y_pct": 0.009564,
+          "w_pct": 0.077751,
+          "h_pct": 0.031881
+        },
+        "status_gpu": {
+          "x": 1372,
+          "y": 9,
+          "w": 151,
+          "h": 30,
+          "x_pct": 0.820574,
+          "y_pct": 0.009564,
+          "w_pct": 0.090311,
+          "h_pct": 0.031881
+        },
+        "status_tts": {
+          "x": 1535,
+          "y": 9,
+          "w": 124,
+          "h": 30,
+          "x_pct": 0.918062,
+          "y_pct": 0.009564,
+          "w_pct": 0.074163,
+          "h_pct": 0.031881
+        }
+      }
+    },
+    "nav_bar": {
+      "rect": {
+        "x": 0,
+        "y": 48,
+        "w": 1672,
+        "h": 40,
+        "x_pct": 0.0,
+        "y_pct": 0.05101,
+        "w_pct": 1.0,
+        "h_pct": 0.042508
+      },
+      "bg": "bg_nav",
+      "active_tab": "TTS Lồng tiếng",
+      "tabs": [
+        {
+          "id": "menu",
+          "label": "Menu",
+          "rect": {
+            "x": 16,
+            "y": 49,
+            "w": 200,
+            "h": 39,
+            "x_pct": 0.009569,
+            "y_pct": 0.052072,
+            "w_pct": 0.119617,
+            "h_pct": 0.041445
+          }
+        },
+        {
+          "id": "auto_render",
+          "label": "Auto Render Video",
+          "rect": {
+            "x": 218,
+            "y": 49,
+            "w": 222,
+            "h": 39,
+            "x_pct": 0.130383,
+            "y_pct": 0.052072,
+            "w_pct": 0.132775,
+            "h_pct": 0.041445
+          }
+        },
+        {
+          "id": "video_ocr",
+          "label": "Video OCR",
+          "rect": {
+            "x": 442,
+            "y": 49,
+            "w": 192,
+            "h": 39,
+            "x_pct": 0.264354,
+            "y_pct": 0.052072,
+            "w_pct": 0.114833,
+            "h_pct": 0.041445
+          }
+        },
+        {
+          "id": "srt_txt",
+          "label": "Lấy / dịch SRT/TXT",
+          "rect": {
+            "x": 636,
+            "y": 49,
+            "w": 209,
+            "h": 39,
+            "x_pct": 0.380383,
+            "y_pct": 0.052072,
+            "w_pct": 0.125,
+            "h_pct": 0.041445
+          }
+        },
+        {
+          "id": "tts",
+          "label": "TTS Lồng tiếng",
+          "rect": {
+            "x": 846,
+            "y": 49,
+            "w": 196,
+            "h": 39,
+            "x_pct": 0.505981,
+            "y_pct": 0.052072,
+            "w_pct": 0.117225,
+            "h_pct": 0.041445
+          },
+          "active": true
+        },
+        {
+          "id": "sync",
+          "label": "Đồng bộ phụ đề",
+          "rect": {
+            "x": 1044,
+            "y": 49,
+            "w": 220,
+            "h": 39,
+            "x_pct": 0.624402,
+            "y_pct": 0.052072,
+            "w_pct": 0.131579,
+            "h_pct": 0.041445
+          }
+        },
+        {
+          "id": "settings",
+          "label": "Cài đặt",
+          "rect": {
+            "x": 1266,
+            "y": 49,
+            "w": 160,
+            "h": 39,
+            "x_pct": 0.757177,
+            "y_pct": 0.052072,
+            "w_pct": 0.095694,
+            "h_pct": 0.041445
+          }
+        }
+      ]
+    },
+    "page_header": {
+      "rect": {
+        "x": 17,
+        "y": 91,
+        "w": 1638,
+        "h": 62,
+        "x_pct": 0.010167,
+        "y_pct": 0.096706,
+        "w_pct": 0.979665,
+        "h_pct": 0.065887
+      },
+      "icon_circle": {
+        "x": 19,
+        "y": 94,
+        "w": 56,
+        "h": 56,
+        "x_pct": 0.011364,
+        "y_pct": 0.099894,
+        "w_pct": 0.033493,
+        "h_pct": 0.059511
+      },
+      "title": {
+        "x": 88,
+        "y": 101,
+        "w": 390,
+        "h": 34,
+        "x_pct": 0.052632,
+        "y_pct": 0.107333,
+        "w_pct": 0.233254,
+        "h_pct": 0.036132
+      },
+      "subtitle": {
+        "x": 88,
+        "y": 136,
+        "w": 760,
+        "h": 20,
+        "x_pct": 0.052632,
+        "y_pct": 0.144527,
+        "w_pct": 0.454545,
+        "h_pct": 0.021254
+      },
+      "help_button": {
+        "x": 1345,
+        "y": 108,
+        "w": 164,
+        "h": 36,
+        "x_pct": 0.804426,
+        "y_pct": 0.114772,
+        "w_pct": 0.098086,
+        "h_pct": 0.038257
+      },
+      "tts_settings_button": {
+        "x": 1520,
+        "y": 108,
+        "w": 116,
+        "h": 36,
+        "x_pct": 0.909091,
+        "y_pct": 0.114772,
+        "w_pct": 0.069378,
+        "h_pct": 0.038257
+      }
+    },
+    "main_workspace": {
+      "rect": {
+        "x": 17,
+        "y": 162,
+        "w": 1638,
+        "h": 624,
+        "x_pct": 0.010167,
+        "y_pct": 0.172157,
+        "w_pct": 0.979665,
+        "h_pct": 0.663124
+      },
+      "columns": {
+        "left": {
+          "x": 17,
+          "y": 162,
+          "w": 501,
+          "h": 624,
+          "x_pct": 0.010167,
+          "y_pct": 0.172157,
+          "w_pct": 0.299641,
+          "h_pct": 0.663124
+        },
+        "center": {
+          "x": 527,
+          "y": 162,
+          "w": 612,
+          "h": 624,
+          "x_pct": 0.315191,
+          "y_pct": 0.172157,
+          "w_pct": 0.366029,
+          "h_pct": 0.663124
+        },
+        "right": {
+          "x": 1148,
+          "y": 162,
+          "w": 506,
+          "h": 624,
+          "x_pct": 0.686603,
+          "y_pct": 0.172157,
+          "w_pct": 0.302632,
+          "h_pct": 0.663124
+        }
+      }
+    },
+    "bottom_output_bar": {
+      "x": 17,
+      "y": 806,
+      "w": 1638,
+      "h": 70,
+      "x_pct": 0.010167,
+      "y_pct": 0.856536,
+      "w_pct": 0.979665,
+      "h_pct": 0.074389
+    },
+    "footer": {
+      "x": 0,
+      "y": 877,
+      "w": 1672,
+      "h": 64,
+      "x_pct": 0.0,
+      "y_pct": 0.931987,
+      "w_pct": 1.0,
+      "h_pct": 0.068013
+    }
+  },
+  "panels": {
+    "source_panel": {
+      "rect": {
+        "x": 17,
+        "y": 162,
+        "w": 501,
+        "h": 211,
+        "x_pct": 0.010167,
+        "y_pct": 0.172157,
+        "w_pct": 0.299641,
+        "h_pct": 0.22423
+      },
+      "title": "1  Nguồn dữ liệu",
+      "title_rect": {
+        "x": 33,
+        "y": 174,
+        "w": 200,
+        "h": 22,
+        "x_pct": 0.019737,
+        "y_pct": 0.18491,
+        "w_pct": 0.119617,
+        "h_pct": 0.023379
+      },
+      "mode_tabs": [
+        {
+          "label": "Lồng tiếng từ SRT",
+          "rect": {
+            "x": 33,
+            "y": 205,
+            "w": 236,
+            "h": 30,
+            "x_pct": 0.019737,
+            "y_pct": 0.217853,
+            "w_pct": 0.141148,
+            "h_pct": 0.031881
+          },
+          "active": true
+        },
+        {
+          "label": "Tạo tiếng bằng text",
+          "rect": {
+            "x": 270,
+            "y": 205,
+            "w": 236,
+            "h": 30,
+            "x_pct": 0.161483,
+            "y_pct": 0.217853,
+            "w_pct": 0.141148,
+            "h_pct": 0.031881
+          },
+          "active": false,
+          "note": "New mode: replace SRT/video rows with text editor + output audio controls."
+        }
+      ],
+      "rows": [
+        {
+          "label": "File SRT",
+          "label_rect": {
+            "x": 33,
+            "y": 253,
+            "w": 105,
+            "h": 28,
+            "x_pct": 0.019737,
+            "y_pct": 0.268863,
+            "w_pct": 0.062799,
+            "h_pct": 0.029756
+          },
+          "value": "phim_mau.srt",
+          "input_rect": {
+            "x": 143,
+            "y": 251,
+            "w": 268,
+            "h": 28,
+            "x_pct": 0.085526,
+            "y_pct": 0.266738,
+            "w_pct": 0.160287,
+            "h_pct": 0.029756
+          },
+          "button": "Thay đổi",
+          "button_rect": {
+            "x": 407,
+            "y": 251,
+            "w": 86,
+            "h": 28,
+            "x_pct": 0.243421,
+            "y_pct": 0.266738,
+            "w_pct": 0.051435,
+            "h_pct": 0.029756
+          }
+        },
+        {
+          "label": "File video (tùy chọn)",
+          "label_rect": {
+            "x": 33,
+            "y": 285,
+            "w": 105,
+            "h": 28,
+            "x_pct": 0.019737,
+            "y_pct": 0.302869,
+            "w_pct": 0.062799,
+            "h_pct": 0.029756
+          },
+          "value": "phim_mau.mp4",
+          "input_rect": {
+            "x": 143,
+            "y": 283,
+            "w": 268,
+            "h": 28,
+            "x_pct": 0.085526,
+            "y_pct": 0.300744,
+            "w_pct": 0.160287,
+            "h_pct": 0.029756
+          },
+          "button": "Thay đổi",
+          "button_rect": {
+            "x": 407,
+            "y": 283,
+            "w": 86,
+            "h": 28,
+            "x_pct": 0.243421,
+            "y_pct": 0.300744,
+            "w_pct": 0.051435,
+            "h_pct": 0.029756
+          }
+        },
+        {
+          "label": "Thư mục xuất",
+          "label_rect": {
+            "x": 33,
+            "y": 317,
+            "w": 105,
+            "h": 28,
+            "x_pct": 0.019737,
+            "y_pct": 0.336876,
+            "w_pct": 0.062799,
+            "h_pct": 0.029756
+          },
+          "value": "D:\\DSUT\\Output\\TTS",
+          "input_rect": {
+            "x": 143,
+            "y": 315,
+            "w": 268,
+            "h": 28,
+            "x_pct": 0.085526,
+            "y_pct": 0.33475,
+            "w_pct": 0.160287,
+            "h_pct": 0.029756
+          },
+          "button": "Chọn thư mục",
+          "button_rect": {
+            "x": 407,
+            "y": 315,
+            "w": 86,
+            "h": 28,
+            "x_pct": 0.243421,
+            "y_pct": 0.33475,
+            "w_pct": 0.051435,
+            "h_pct": 0.029756
+          }
+        }
+      ],
+      "helper_rect": {
+        "x": 33,
+        "y": 351,
+        "w": 420,
+        "h": 16,
+        "x_pct": 0.019737,
+        "y_pct": 0.373007,
+        "w_pct": 0.251196,
+        "h_pct": 0.017003
+      }
+    },
+    "voice_panel": {
+      "rect": {
+        "x": 17,
+        "y": 382,
+        "w": 501,
+        "h": 261,
+        "x_pct": 0.010167,
+        "y_pct": 0.405951,
+        "w_pct": 0.299641,
+        "h_pct": 0.277365
+      },
+      "title": "2  Giọng đọc",
+      "title_rect": {
+        "x": 33,
+        "y": 393,
+        "w": 180,
+        "h": 22,
+        "x_pct": 0.019737,
+        "y_pct": 0.417641,
+        "w_pct": 0.107656,
+        "h_pct": 0.023379
+      },
+      "engine_select": {
+        "x": 99,
+        "y": 416,
+        "w": 185,
+        "h": 32,
+        "x_pct": 0.059211,
+        "y_pct": 0.442083,
+        "w_pct": 0.110646,
+        "h_pct": 0.034006
+      },
+      "language_select": {
+        "x": 301,
+        "y": 416,
+        "w": 202,
+        "h": 32,
+        "x_pct": 0.180024,
+        "y_pct": 0.442083,
+        "w_pct": 0.120813,
+        "h_pct": 0.034006
+      },
+      "search_input": {
+        "x": 33,
+        "y": 455,
+        "w": 252,
+        "h": 32,
+        "x_pct": 0.019737,
+        "y_pct": 0.483528,
+        "w_pct": 0.150718,
+        "h_pct": 0.034006
+      },
+      "selected_voice_card": {
+        "x": 303,
+        "y": 408,
+        "w": 200,
+        "h": 225,
+        "x_pct": 0.18122,
+        "y_pct": 0.433581,
+        "w_pct": 0.119617,
+        "h_pct": 0.239107
+      },
+      "voice_list": {
+        "x": 33,
+        "y": 506,
+        "w": 251,
+        "h": 128,
+        "x_pct": 0.019737,
+        "y_pct": 0.537726,
+        "w_pct": 0.15012,
+        "h_pct": 0.136026
+      },
+      "refresh_button": {
+        "x": 301,
+        "y": 455,
+        "w": 153,
+        "h": 32,
+        "x_pct": 0.180024,
+        "y_pct": 0.483528,
+        "w_pct": 0.091507,
+        "h_pct": 0.034006
+      },
+      "preview_voice_button": {
+        "x": 313,
+        "y": 544,
+        "w": 177,
+        "h": 40,
+        "x_pct": 0.187201,
+        "y_pct": 0.578108,
+        "w_pct": 0.105861,
+        "h_pct": 0.042508
+      },
+      "voice_avatar": {
+        "x": 319,
+        "y": 427,
+        "w": 55,
+        "h": 55,
+        "x_pct": 0.190789,
+        "y_pct": 0.453773,
+        "w_pct": 0.032895,
+        "h_pct": 0.058448
+      }
+    },
+    "voice_tuning_panel": {
+      "rect": {
+        "x": 17,
+        "y": 652,
+        "w": 501,
+        "h": 135,
+        "x_pct": 0.010167,
+        "y_pct": 0.69288,
+        "w_pct": 0.299641,
+        "h_pct": 0.143464
+      },
+      "title": "3  Tùy chỉnh giọng",
+      "title_rect": {
+        "x": 33,
+        "y": 664,
+        "w": 180,
+        "h": 22,
+        "x_pct": 0.019737,
+        "y_pct": 0.705632,
+        "w_pct": 0.107656,
+        "h_pct": 0.023379
+      },
+      "pitch_slider": {
+        "x": 33,
+        "y": 690,
+        "w": 252,
+        "h": 24,
+        "x_pct": 0.019737,
+        "y_pct": 0.733262,
+        "w_pct": 0.150718,
+        "h_pct": 0.025505
+      },
+      "speed_slider": {
+        "x": 33,
+        "y": 718,
+        "w": 252,
+        "h": 24,
+        "x_pct": 0.019737,
+        "y_pct": 0.763018,
+        "w_pct": 0.150718,
+        "h_pct": 0.025505
+      },
+      "pause_slider": {
+        "x": 33,
+        "y": 746,
+        "w": 252,
+        "h": 24,
+        "x_pct": 0.019737,
+        "y_pct": 0.792774,
+        "w_pct": 0.150718,
+        "h_pct": 0.025505
+      },
+      "style_buttons_area": {
+        "x": 300,
+        "y": 689,
+        "w": 197,
+        "h": 82,
+        "x_pct": 0.179426,
+        "y_pct": 0.7322,
+        "w_pct": 0.117823,
+        "h_pct": 0.087141
+      },
+      "style_buttons": [
+        {
+          "label": "Tự nhiên",
+          "rect": {
+            "x": 301,
+            "y": 690,
+            "w": 97,
+            "h": 26,
+            "x_pct": 0.180024,
+            "y_pct": 0.733262,
+            "w_pct": 0.058014,
+            "h_pct": 0.02763
+          },
+          "active": true
+        },
+        {
+          "label": "Truyền cảm",
+          "rect": {
+            "x": 402,
+            "y": 690,
+            "w": 97,
+            "h": 26,
+            "x_pct": 0.240431,
+            "y_pct": 0.733262,
+            "w_pct": 0.058014,
+            "h_pct": 0.02763
+          }
+        },
+        {
+          "label": "Vui vẻ",
+          "rect": {
+            "x": 301,
+            "y": 720,
+            "w": 97,
+            "h": 26,
+            "x_pct": 0.180024,
+            "y_pct": 0.765143,
+            "w_pct": 0.058014,
+            "h_pct": 0.02763
+          }
+        },
+        {
+          "label": "Nghiêm túc",
+          "rect": {
+            "x": 402,
+            "y": 720,
+            "w": 97,
+            "h": 26,
+            "x_pct": 0.240431,
+            "y_pct": 0.765143,
+            "w_pct": 0.058014,
+            "h_pct": 0.02763
+          }
+        },
+        {
+          "label": "Nhẹ nhàng",
+          "rect": {
+            "x": 301,
+            "y": 750,
+            "w": 97,
+            "h": 26,
+            "x_pct": 0.180024,
+            "y_pct": 0.797024,
+            "w_pct": 0.058014,
+            "h_pct": 0.02763
+          }
+        },
+        {
+          "label": "Kịch tính",
+          "rect": {
+            "x": 402,
+            "y": 750,
+            "w": 97,
+            "h": 26,
+            "x_pct": 0.240431,
+            "y_pct": 0.797024,
+            "w_pct": 0.058014,
+            "h_pct": 0.02763
+          }
+        }
+      ]
+    },
+    "preview_panel": {
+      "rect": {
+        "x": 527,
+        "y": 162,
+        "w": 612,
+        "h": 624,
+        "x_pct": 0.315191,
+        "y_pct": 0.172157,
+        "w_pct": 0.366029,
+        "h_pct": 0.663124
+      },
+      "title": "Xem trước & Timeline",
+      "title_rect": {
+        "x": 552,
+        "y": 178,
+        "w": 220,
+        "h": 22,
+        "x_pct": 0.330144,
+        "y_pct": 0.18916,
+        "w_pct": 0.131579,
+        "h_pct": 0.023379
+      },
+      "video_preview": {
+        "x": 543,
+        "y": 203,
+        "w": 580,
+        "h": 207,
+        "x_pct": 0.324761,
+        "y_pct": 0.215728,
+        "w_pct": 0.34689,
+        "h_pct": 0.219979
+      },
+      "play_overlay": {
+        "x": 611,
+        "y": 420,
+        "w": 460,
+        "h": 34,
+        "x_pct": 0.365431,
+        "y_pct": 0.446334,
+        "w_pct": 0.27512,
+        "h_pct": 0.036132
+      },
+      "transport": {
+        "rect": {
+          "x": 543,
+          "y": 414,
+          "w": 580,
+          "h": 40,
+          "x_pct": 0.324761,
+          "y_pct": 0.439957,
+          "w_pct": 0.34689,
+          "h_pct": 0.042508
+        },
+        "buttons": [
+          {
+            "x": 543,
+            "y": 422,
+            "w": 34,
+            "h": 28,
+            "x_pct": 0.324761,
+            "y_pct": 0.448459,
+            "w_pct": 0.020335,
+            "h_pct": 0.029756
+          },
+          {
+            "x": 592,
+            "y": 422,
+            "w": 34,
+            "h": 28,
+            "x_pct": 0.354067,
+            "y_pct": 0.448459,
+            "w_pct": 0.020335,
+            "h_pct": 0.029756
+          },
+          {
+            "x": 624,
+            "y": 416,
+            "w": 38,
+            "h": 38,
+            "x_pct": 0.373206,
+            "y_pct": 0.442083,
+            "w_pct": 0.022727,
+            "h_pct": 0.040383
+          },
+          {
+            "x": 672,
+            "y": 422,
+            "w": 34,
+            "h": 28,
+            "x_pct": 0.401914,
+            "y_pct": 0.448459,
+            "w_pct": 0.020335,
+            "h_pct": 0.029756
+          },
+          {
+            "x": 712,
+            "y": 422,
+            "w": 34,
+            "h": 28,
+            "x_pct": 0.425837,
+            "y_pct": 0.448459,
+            "w_pct": 0.020335,
+            "h_pct": 0.029756
+          }
+        ],
+        "volume": {
+          "x": 766,
+          "y": 428,
+          "w": 156,
+          "h": 10,
+          "x_pct": 0.458134,
+          "y_pct": 0.454835,
+          "w_pct": 0.093301,
+          "h_pct": 0.010627
+        },
+        "speed_select": {
+          "x": 1018,
+          "y": 422,
+          "w": 69,
+          "h": 28,
+          "x_pct": 0.608852,
+          "y_pct": 0.448459,
+          "w_pct": 0.041268,
+          "h_pct": 0.029756
+        }
+      },
+      "current_subtitle_card": {
+        "x": 543,
+        "y": 459,
+        "w": 580,
+        "h": 58,
+        "x_pct": 0.324761,
+        "y_pct": 0.487779,
+        "w_pct": 0.34689,
+        "h_pct": 0.061637
+      },
+      "waveform_card": {
+        "x": 543,
+        "y": 525,
+        "w": 580,
+        "h": 150,
+        "x_pct": 0.324761,
+        "y_pct": 0.557917,
+        "w_pct": 0.34689,
+        "h_pct": 0.159405
+      },
+      "waveform": {
+        "x": 552,
+        "y": 580,
+        "w": 560,
+        "h": 58,
+        "x_pct": 0.330144,
+        "y_pct": 0.616366,
+        "w_pct": 0.334928,
+        "h_pct": 0.061637
+      },
+      "segment_progress": {
+        "x": 552,
+        "y": 686,
+        "w": 278,
+        "h": 4,
+        "x_pct": 0.330144,
+        "y_pct": 0.729012,
+        "w_pct": 0.166268,
+        "h_pct": 0.004251
+      },
+      "auto_scroll_toggle": {
+        "x": 1007,
+        "y": 668,
+        "w": 110,
+        "h": 20,
+        "x_pct": 0.602273,
+        "y_pct": 0.709883,
+        "w_pct": 0.065789,
+        "h_pct": 0.021254
+      },
+      "timeline_tools": {
+        "rect": {
+          "x": 543,
+          "y": 722,
+          "w": 580,
+          "h": 45,
+          "x_pct": 0.324761,
+          "y_pct": 0.767269,
+          "w_pct": 0.34689,
+          "h_pct": 0.047821
+        },
+        "buttons": [
+          {
+            "x": 552,
+            "y": 732,
+            "w": 90,
+            "h": 30,
+            "x_pct": 0.330144,
+            "y_pct": 0.777896,
+            "w_pct": 0.053828,
+            "h_pct": 0.031881
+          },
+          {
+            "x": 648,
+            "y": 732,
+            "w": 90,
+            "h": 30,
+            "x_pct": 0.38756,
+            "y_pct": 0.777896,
+            "w_pct": 0.053828,
+            "h_pct": 0.031881
+          },
+          {
+            "x": 748,
+            "y": 732,
+            "w": 128,
+            "h": 30,
+            "x_pct": 0.447368,
+            "y_pct": 0.777896,
+            "w_pct": 0.076555,
+            "h_pct": 0.031881
+          },
+          {
+            "x": 884,
+            "y": 732,
+            "w": 120,
+            "h": 30,
+            "x_pct": 0.528708,
+            "y_pct": 0.777896,
+            "w_pct": 0.07177,
+            "h_pct": 0.031881
+          },
+          {
+            "x": 1010,
+            "y": 732,
+            "w": 98,
+            "h": 30,
+            "x_pct": 0.604067,
+            "y_pct": 0.777896,
+            "w_pct": 0.058612,
+            "h_pct": 0.031881
+          }
+        ]
+      }
+    },
+    "dialogue_panel": {
+      "rect": {
+        "x": 1148,
+        "y": 162,
+        "w": 506,
+        "h": 465,
+        "x_pct": 0.686603,
+        "y_pct": 0.172157,
+        "w_pct": 0.302632,
+        "h_pct": 0.494155
+      },
+      "title": "Danh sách đoạn thoại (42)",
+      "title_rect": {
+        "x": 1164,
+        "y": 178,
+        "w": 250,
+        "h": 22,
+        "x_pct": 0.696172,
+        "y_pct": 0.18916,
+        "w_pct": 0.149522,
+        "h_pct": 0.023379
+      },
+      "search_input": {
+        "x": 1164,
+        "y": 204,
+        "w": 290,
+        "h": 36,
+        "x_pct": 0.696172,
+        "y_pct": 0.216791,
+        "w_pct": 0.173445,
+        "h_pct": 0.038257
+      },
+      "status_filter": {
+        "x": 1462,
+        "y": 204,
+        "w": 164,
+        "h": 36,
+        "x_pct": 0.874402,
+        "y_pct": 0.216791,
+        "w_pct": 0.098086,
+        "h_pct": 0.038257
+      },
+      "filter_chips_y": 0,
+      "rows": [
+        {
+          "index": 15,
+          "rect": {
+            "x": 1164,
+            "y": 259,
+            "w": 468,
+            "h": 70,
+            "x_pct": 0.696172,
+            "y_pct": 0.275239,
+            "w_pct": 0.279904,
+            "h_pct": 0.074389
+          },
+          "active": true,
+          "status": "Hoàn tất",
+          "status_color": "success",
+          "play_rect": {
+            "x": 1555,
+            "y": 280,
+            "w": 32,
+            "h": 32,
+            "x_pct": 0.930024,
+            "y_pct": 0.297556,
+            "w_pct": 0.019139,
+            "h_pct": 0.034006
+          }
+        },
+        {
+          "index": 16,
+          "rect": {
+            "x": 1164,
+            "y": 335,
+            "w": 468,
+            "h": 70,
+            "x_pct": 0.696172,
+            "y_pct": 0.356004,
+            "w_pct": 0.279904,
+            "h_pct": 0.074389
+          },
+          "status": "Hoàn tất",
+          "status_color": "success",
+          "play_rect": {
+            "x": 1555,
+            "y": 356,
+            "w": 32,
+            "h": 32,
+            "x_pct": 0.930024,
+            "y_pct": 0.378321,
+            "w_pct": 0.019139,
+            "h_pct": 0.034006
+          }
+        },
+        {
+          "index": 17,
+          "rect": {
+            "x": 1164,
+            "y": 411,
+            "w": 468,
+            "h": 70,
+            "x_pct": 0.696172,
+            "y_pct": 0.436769,
+            "w_pct": 0.279904,
+            "h_pct": 0.074389
+          },
+          "status": "Đang xử lý",
+          "status_color": "warning",
+          "play_rect": {
+            "x": 1555,
+            "y": 432,
+            "w": 32,
+            "h": 32,
+            "x_pct": 0.930024,
+            "y_pct": 0.459086,
+            "w_pct": 0.019139,
+            "h_pct": 0.034006
+          }
+        },
+        {
+          "index": 18,
+          "rect": {
+            "x": 1164,
+            "y": 487,
+            "w": 468,
+            "h": 70,
+            "x_pct": 0.696172,
+            "y_pct": 0.517535,
+            "w_pct": 0.279904,
+            "h_pct": 0.074389
+          },
+          "status": "Chờ xử lý",
+          "status_color": "text_muted",
+          "play_rect": {
+            "x": 1555,
+            "y": 508,
+            "w": 32,
+            "h": 32,
+            "x_pct": 0.930024,
+            "y_pct": 0.539851,
+            "w_pct": 0.019139,
+            "h_pct": 0.034006
+          }
+        },
+        {
+          "index": 19,
+          "rect": {
+            "x": 1164,
+            "y": 563,
+            "w": 468,
+            "h": 70,
+            "x_pct": 0.696172,
+            "y_pct": 0.5983,
+            "w_pct": 0.279904,
+            "h_pct": 0.074389
+          },
+          "status": "Chờ xử lý",
+          "status_color": "text_muted",
+          "play_rect": {
+            "x": 1555,
+            "y": 584,
+            "w": 32,
+            "h": 32,
+            "x_pct": 0.930024,
+            "y_pct": 0.620616,
+            "w_pct": 0.019139,
+            "h_pct": 0.034006
+          }
+        }
+      ],
+      "bulk_select": {
+        "x": 1164,
+        "y": 636,
+        "w": 113,
+        "h": 28,
+        "x_pct": 0.696172,
+        "y_pct": 0.675877,
+        "w_pct": 0.067584,
+        "h_pct": 0.029756
+      },
+      "delete_selected": {
+        "x": 1528,
+        "y": 636,
+        "w": 104,
+        "h": 28,
+        "x_pct": 0.913876,
+        "y_pct": 0.675877,
+        "w_pct": 0.062201,
+        "h_pct": 0.029756
+      }
+    },
+    "queue_panel": {
+      "rect": {
+        "x": 1148,
+        "y": 638,
+        "w": 506,
+        "h": 148,
+        "x_pct": 0.686603,
+        "y_pct": 0.678002,
+        "w_pct": 0.302632,
+        "h_pct": 0.157279
+      },
+      "title": "Hàng đợi xử lý",
+      "title_rect": {
+        "x": 1164,
+        "y": 652,
+        "w": 200,
+        "h": 22,
+        "x_pct": 0.696172,
+        "y_pct": 0.69288,
+        "w_pct": 0.119617,
+        "h_pct": 0.023379
+      },
+      "file_card": {
+        "x": 1164,
+        "y": 690,
+        "w": 468,
+        "h": 70,
+        "x_pct": 0.696172,
+        "y_pct": 0.733262,
+        "w_pct": 0.279904,
+        "h_pct": 0.074389
+      },
+      "progress_bar": {
+        "x": 1215,
+        "y": 741,
+        "w": 330,
+        "h": 5,
+        "x_pct": 0.726675,
+        "y_pct": 0.78746,
+        "w_pct": 0.197368,
+        "h_pct": 0.005313
+      },
+      "pause_button": {
+        "x": 1592,
+        "y": 715,
+        "w": 34,
+        "h": 44,
+        "x_pct": 0.952153,
+        "y_pct": 0.75983,
+        "w_pct": 0.020335,
+        "h_pct": 0.046759
+      }
+    },
+    "output_panel": {
+      "rect": {
+        "x": 17,
+        "y": 806,
+        "w": 1077,
+        "h": 70,
+        "x_pct": 0.010167,
+        "y_pct": 0.856536,
+        "w_pct": 0.644139,
+        "h_pct": 0.074389
+      },
+      "fields": [
+        {
+          "label": "Định dạng xuất",
+          "rect": {
+            "x": 17,
+            "y": 817,
+            "w": 100,
+            "h": 40,
+            "x_pct": 0.010167,
+            "y_pct": 0.868225,
+            "w_pct": 0.059809,
+            "h_pct": 0.042508
+          },
+          "select": {
+            "x": 117,
+            "y": 815,
+            "w": 130,
+            "h": 32,
+            "x_pct": 0.069976,
+            "y_pct": 0.8661,
+            "w_pct": 0.077751,
+            "h_pct": 0.034006
+          },
+          "value": "WAV"
+        },
+        {
+          "label": "Tần số mẫu",
+          "rect": {
+            "x": 260,
+            "y": 817,
+            "w": 98,
+            "h": 40,
+            "x_pct": 0.155502,
+            "y_pct": 0.868225,
+            "w_pct": 0.058612,
+            "h_pct": 0.042508
+          },
+          "select": {
+            "x": 360,
+            "y": 815,
+            "w": 108,
+            "h": 32,
+            "x_pct": 0.215311,
+            "y_pct": 0.8661,
+            "w_pct": 0.064593,
+            "h_pct": 0.034006
+          },
+          "value": "48 kHz"
+        },
+        {
+          "label": "Kênh",
+          "rect": {
+            "x": 386,
+            "y": 817,
+            "w": 70,
+            "h": 40,
+            "x_pct": 0.230861,
+            "y_pct": 0.868225,
+            "w_pct": 0.041866,
+            "h_pct": 0.042508
+          },
+          "select": {
+            "x": 488,
+            "y": 815,
+            "w": 108,
+            "h": 32,
+            "x_pct": 0.291866,
+            "y_pct": 0.8661,
+            "w_pct": 0.064593,
+            "h_pct": 0.034006
+          },
+          "value": "Stereo"
+        },
+        {
+          "label": "Tên file đầu ra",
+          "rect": {
+            "x": 506,
+            "y": 817,
+            "w": 120,
+            "h": 40,
+            "x_pct": 0.302632,
+            "y_pct": 0.868225,
+            "w_pct": 0.07177,
+            "h_pct": 0.042508
+          },
+          "input": {
+            "x": 620,
+            "y": 815,
+            "w": 151,
+            "h": 32,
+            "x_pct": 0.370813,
+            "y_pct": 0.8661,
+            "w_pct": 0.090311,
+            "h_pct": 0.034006
+          },
+          "value": "phim_mau_TTS.wav"
+        },
+        {
+          "label": "Lưu tại",
+          "rect": {
+            "x": 783,
+            "y": 817,
+            "w": 70,
+            "h": 40,
+            "x_pct": 0.468301,
+            "y_pct": 0.868225,
+            "w_pct": 0.041866,
+            "h_pct": 0.042508
+          },
+          "input": {
+            "x": 855,
+            "y": 815,
+            "w": 220,
+            "h": 32,
+            "x_pct": 0.511364,
+            "y_pct": 0.8661,
+            "w_pct": 0.131579,
+            "h_pct": 0.034006
+          },
+          "value": "D:\\DSUT\\Output\\TTS"
+        }
+      ]
+    },
+    "action_bar": {
+      "rect": {
+        "x": 1118,
+        "y": 806,
+        "w": 519,
+        "h": 70,
+        "x_pct": 0.66866,
+        "y_pct": 0.856536,
+        "w_pct": 0.310407,
+        "h_pct": 0.074389
+      },
+      "primary_button": {
+        "x": 1118,
+        "y": 815,
+        "w": 300,
+        "h": 52,
+        "x_pct": 0.66866,
+        "y_pct": 0.8661,
+        "w_pct": 0.179426,
+        "h_pct": 0.05526
+      },
+      "primary_label": "Bắt đầu lồng tiếng",
+      "danger_button": {
+        "x": 1427,
+        "y": 815,
+        "w": 210,
+        "h": 52,
+        "x_pct": 0.853469,
+        "y_pct": 0.8661,
+        "w_pct": 0.125598,
+        "h_pct": 0.05526
+      },
+      "danger_label": "Dừng an toàn"
+    },
+    "footer_status": {
+      "rect": {
+        "x": 0,
+        "y": 877,
+        "w": 1672,
+        "h": 64,
+        "x_pct": 0.0,
+        "y_pct": 0.931987,
+        "w_pct": 1.0,
+        "h_pct": 0.068013
+      },
+      "left_status": {
+        "x": 19,
+        "y": 890,
+        "w": 330,
+        "h": 42,
+        "x_pct": 0.011364,
+        "y_pct": 0.945802,
+        "w_pct": 0.197368,
+        "h_pct": 0.044633
+      },
+      "center_info": {
+        "x": 520,
+        "y": 898,
+        "w": 700,
+        "h": 28,
+        "x_pct": 0.311005,
+        "y_pct": 0.954304,
+        "w_pct": 0.41866,
+        "h_pct": 0.029756
+      },
+      "right_actions": [
+        {
+          "x": 1380,
+          "y": 899,
+          "w": 155,
+          "h": 36,
+          "x_pct": 0.825359,
+          "y_pct": 0.955367,
+          "w_pct": 0.092703,
+          "h_pct": 0.038257
+        },
+        {
+          "x": 1544,
+          "y": 899,
+          "w": 95,
+          "h": 36,
+          "x_pct": 0.923445,
+          "y_pct": 0.955367,
+          "w_pct": 0.056818,
+          "h_pct": 0.038257
+        }
+      ]
+    }
+  },
+  "text_to_speech_text_mode": {
+    "trigger": "Click tab 'Tạo tiếng bằng text' in source_panel.mode_tabs[1]",
+    "behavior": "Switch left source panel from SRT/video rows to a text-generation form while keeping the same voice, preview, output, and action system.",
+    "layout_overrides": {
+      "source_panel.rows": [
+        {
+          "label": "Văn bản",
+          "component": "QPlainTextEdit",
+          "rect": {
+            "x": 33,
+            "y": 249,
+            "w": 460,
+            "h": 74,
+            "x_pct": 0.019737,
+            "y_pct": 0.264612,
+            "w_pct": 0.27512,
+            "h_pct": 0.07864
+          },
+          "placeholder": "Nhập văn bản cần tạo giọng nói..."
+        },
+        {
+          "label": "Tên file",
+          "component": "QLineEdit",
+          "rect": {
+            "x": 143,
+            "y": 328,
+            "w": 215,
+            "h": 28,
+            "x_pct": 0.085526,
+            "y_pct": 0.348565,
+            "w_pct": 0.128589,
+            "h_pct": 0.029756
+          },
+          "placeholder": "ten_file_giong_noi.wav"
+        },
+        {
+          "label": "Thư mục xuất",
+          "component": "PathPicker",
+          "rect": {
+            "x": 143,
+            "y": 360,
+            "w": 268,
+            "h": 28,
+            "x_pct": 0.085526,
+            "y_pct": 0.382572,
+            "w_pct": 0.160287,
+            "h_pct": 0.029756
+          },
+          "button_rect": {
+            "x": 407,
+            "y": 360,
+            "w": 86,
+            "h": 28,
+            "x_pct": 0.243421,
+            "y_pct": 0.382572,
+            "w_pct": 0.051435,
+            "h_pct": 0.029756
+          }
+        }
+      ],
+      "dialogue_panel.title": "Danh sách câu / đoạn text",
+      "primary_button.label": "Tạo giọng từ text",
+      "preview_panel.current_subtitle_card.label": "Văn bản hiện tại"
+    },
+    "validation": [
+      "Disable primary button if text is empty.",
+      "Show character count and estimated duration.",
+      "Allow split text by paragraph/sentence into dialogue rows.",
+      "Support preview selected paragraph before full export."
+    ]
+  },
+  "states": {
+    "idle": {
+      "primary_enabled": true,
+      "danger_enabled": false,
+      "status": "Sẵn sàng",
+      "accent_use": "low"
+    },
+    "missing_input": {
+      "primary_enabled": false,
+      "message": "Chọn SRT hoặc nhập text trước khi tạo giọng."
+    },
+    "running": {
+      "primary_label": "Đang xử lý...",
+      "danger_enabled": true,
+      "progress_visible": true
+    },
+    "completed": {
+      "status": "Hoàn tất",
+      "status_color": "success",
+      "show_open_output": true
+    },
+    "error": {
+      "status": "Lỗi",
+      "status_color": "danger",
+      "show_log": true
+    }
+  },
+  "rebuild_qc_checklist": [
+    "Open app at 1672x941 and compare main panel coordinates against this JSON.",
+    "Primary button must be the most visually dominant button, not status chips or panel borders.",
+    "Preview/timeline panel must remain the visual center of the page.",
+    "Text contrast ratio target: primary >= 7:1, secondary >= 4.5:1 against panel background.",
+    "No component should use accent cyan as full panel background except primary CTA/tab active highlight.",
+    "All major panels must have 1px border and 8-10px radius.",
+    "Top nav active TTS tab must be visually obvious with accent underline/background.",
+    "Scrollbar, if present, must match dark theme and not look default Windows gray.",
+    "Resize test: 1280x720, 1366x768, 1672x941, 1920x1080. Main layout must not overlap.",
+    "Screenshot diff target: main panels within 2-4px, text/icons within 4-8px."
+  ],
+  "components_flat": [
+    {
+      "id": "window",
+      "role": "root",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 1672,
+        "h": 941,
+        "x_pct": 0.0,
+        "y_pct": 0.0,
+        "w_pct": 1.0,
+        "h_pct": 1.0
+      },
+      "bg": "bg_app"
+    },
+    {
+      "id": "title_bar",
+      "role": "topbar",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 1672,
+        "h": 47,
+        "x_pct": 0.0,
+        "y_pct": 0.0,
+        "w_pct": 1.0,
+        "h_pct": 0.049947
+      },
+      "bg": "bg_titlebar"
+    },
+    {
+      "id": "nav_bar",
+      "role": "navigation",
+      "rect": {
+        "x": 0,
+        "y": 48,
+        "w": 1672,
+        "h": 40,
+        "x_pct": 0.0,
+        "y_pct": 0.05101,
+        "w_pct": 1.0,
+        "h_pct": 0.042508
+      },
+      "bg": "bg_nav"
+    },
+    {
+      "id": "page_header",
+      "role": "header",
+      "rect": {
+        "x": 17,
+        "y": 91,
+        "w": 1638,
+        "h": 62,
+        "x_pct": 0.010167,
+        "y_pct": 0.096706,
+        "w_pct": 0.979665,
+        "h_pct": 0.065887
+      },
+      "bg": "transparent"
+    },
+    {
+      "id": "left_source",
+      "role": "panel",
+      "rect": {
+        "x": 17,
+        "y": 162,
+        "w": 501,
+        "h": 211,
+        "x_pct": 0.010167,
+        "y_pct": 0.172157,
+        "w_pct": 0.299641,
+        "h_pct": 0.22423
+      },
+      "bg": "bg_panel"
+    },
+    {
+      "id": "left_voice",
+      "role": "panel",
+      "rect": {
+        "x": 17,
+        "y": 382,
+        "w": 501,
+        "h": 261,
+        "x_pct": 0.010167,
+        "y_pct": 0.405951,
+        "w_pct": 0.299641,
+        "h_pct": 0.277365
+      },
+      "bg": "bg_panel"
+    },
+    {
+      "id": "left_voice_tuning",
+      "role": "panel",
+      "rect": {
+        "x": 17,
+        "y": 652,
+        "w": 501,
+        "h": 135,
+        "x_pct": 0.010167,
+        "y_pct": 0.69288,
+        "w_pct": 0.299641,
+        "h_pct": 0.143464
+      },
+      "bg": "bg_panel"
+    },
+    {
+      "id": "center_preview",
+      "role": "panel",
+      "rect": {
+        "x": 527,
+        "y": 162,
+        "w": 612,
+        "h": 624,
+        "x_pct": 0.315191,
+        "y_pct": 0.172157,
+        "w_pct": 0.366029,
+        "h_pct": 0.663124
+      },
+      "bg": "bg_panel"
+    },
+    {
+      "id": "center_video",
+      "role": "video_preview",
+      "rect": {
+        "x": 543,
+        "y": 203,
+        "w": 580,
+        "h": 207,
+        "x_pct": 0.324761,
+        "y_pct": 0.215728,
+        "w_pct": 0.34689,
+        "h_pct": 0.219979
+      },
+      "bg": "bg_video"
+    },
+    {
+      "id": "center_waveform",
+      "role": "timeline",
+      "rect": {
+        "x": 543,
+        "y": 525,
+        "w": 580,
+        "h": 150,
+        "x_pct": 0.324761,
+        "y_pct": 0.557917,
+        "w_pct": 0.34689,
+        "h_pct": 0.159405
+      },
+      "bg": "bg_card"
+    },
+    {
+      "id": "right_dialogues",
+      "role": "panel",
+      "rect": {
+        "x": 1148,
+        "y": 162,
+        "w": 506,
+        "h": 465,
+        "x_pct": 0.686603,
+        "y_pct": 0.172157,
+        "w_pct": 0.302632,
+        "h_pct": 0.494155
+      },
+      "bg": "bg_panel"
+    },
+    {
+      "id": "right_queue",
+      "role": "panel",
+      "rect": {
+        "x": 1148,
+        "y": 638,
+        "w": 506,
+        "h": 148,
+        "x_pct": 0.686603,
+        "y_pct": 0.678002,
+        "w_pct": 0.302632,
+        "h_pct": 0.157279
+      },
+      "bg": "bg_panel"
+    },
+    {
+      "id": "bottom_output",
+      "role": "output_settings",
+      "rect": {
+        "x": 17,
+        "y": 806,
+        "w": 1077,
+        "h": 70,
+        "x_pct": 0.010167,
+        "y_pct": 0.856536,
+        "w_pct": 0.644139,
+        "h_pct": 0.074389
+      },
+      "bg": "bg_panel"
+    },
+    {
+      "id": "bottom_actions",
+      "role": "action_area",
+      "rect": {
+        "x": 1118,
+        "y": 806,
+        "w": 519,
+        "h": 70,
+        "x_pct": 0.66866,
+        "y_pct": 0.856536,
+        "w_pct": 0.310407,
+        "h_pct": 0.074389
+      },
+      "bg": "transparent"
+    },
+    {
+      "id": "footer",
+      "role": "status_footer",
+      "rect": {
+        "x": 0,
+        "y": 877,
+        "w": 1672,
+        "h": 64,
+        "x_pct": 0.0,
+        "y_pct": 0.931987,
+        "w_pct": 1.0,
+        "h_pct": 0.068013
+      },
+      "bg": "bg_nav"
+    }
+  ]
+}

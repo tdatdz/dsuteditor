@@ -19,18 +19,19 @@ class LogsPanel(CardWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumHeight(130)
-        self.setMaximumHeight(230)
+        self.setMinimumHeight(150)
+        self.setMaximumHeight(214)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(10)
 
         actions = QVBoxLayout()
-        actions.setSpacing(5)
+        actions.setSpacing(6)
         preview = PushButton("Xem trước")
         preview.setIcon(FluentIcon.VIEW)
-        preview.setFixedWidth(165)
+        preview.setFixedWidth(145)
+        preview.setMinimumHeight(36)
         preview.setToolTip("Mở cửa sổ xem trước")
         preview.clicked.connect(self.preview_requested)
         actions.addStretch(1)
@@ -40,7 +41,7 @@ class LogsPanel(CardWidget):
 
         output_panel = QWidget()
         self._output_panel = output_panel
-        output_panel.setFixedWidth(185)
+        output_panel.setFixedWidth(176)
         output_layout = QVBoxLayout(output_panel)
         output_layout.setContentsMargins(8, 8, 8, 8)
         output_layout.setSpacing(6)
@@ -49,7 +50,7 @@ class LogsPanel(CardWidget):
             f"{datetime.now().strftime('%d.%m.%Y_%H.%M')}"
         )
         self._placeholder.setAlignment(Qt.AlignCenter)
-        self._choose_output = PushButton("Chọn thư mục lưu")
+        self._choose_output = PushButton("Chọn nơi lưu")
         self._choose_output.setIcon(FluentIcon.FOLDER)
         self._choose_output.clicked.connect(self._choose_output_folder)
         output_layout.addWidget(self._placeholder, 1)
@@ -59,7 +60,7 @@ class LogsPanel(CardWidget):
         log_layout = QVBoxLayout()
         log_layout.setSpacing(3)
         header = QHBoxLayout()
-        title = QLabel("NHẬT KÝ")
+        title = QLabel("MINI LOG")
         self._title = title
         clear = PushButton("Xóa")
         clear.setIcon(FluentIcon.DELETE)
@@ -71,6 +72,7 @@ class LogsPanel(CardWidget):
 
         self._text = QPlainTextEdit()
         self._text.setMinimumWidth(0)
+        self._text.setMinimumHeight(86)
         self._text.setReadOnly(True)
         log_layout.addLayout(header)
         log_layout.addWidget(self._text)

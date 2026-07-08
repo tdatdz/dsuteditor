@@ -128,13 +128,13 @@ class HomeInterface(QWidget):
     def __init_widgets(self):
         """创建主页面"""
         root_layout = QVBoxLayout(self)
-        root_layout.setSpacing(10)
-        root_layout.setContentsMargins(16, 12, 16, 14)
+        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(14, 10, 14, 10)
 
         self._page_header = QWidget(self)
         self._page_header.setObjectName("ocrPageHeader")
         header_layout = QVBoxLayout(self._page_header)
-        header_layout.setContentsMargins(14, 9, 14, 9)
+        header_layout.setContentsMargins(14, 8, 14, 8)
         header_layout.setSpacing(2)
         self._page_title = QtWidgets.QLabel("VIDEO OCR  /  TRÍCH XUẤT PHỤ ĐỀ")
         self._page_title.setObjectName("ocrPageTitle")
@@ -148,7 +148,7 @@ class HomeInterface(QWidget):
 
 
         main_layout = QHBoxLayout()
-        main_layout.setSpacing(10)
+        main_layout.setSpacing(8)
         root_layout.addLayout(main_layout, 1)
 
         # 左侧视频区域
@@ -162,7 +162,7 @@ class HomeInterface(QWidget):
         # 创建视频显示组件
         self.video_display_component = VideoDisplayComponent(self)
         self.video_display_component.setObjectName("ocrVideoPreview")
-        self.video_display_component.setMinimumHeight(300)
+        self.video_display_component.setMinimumHeight(260)
         self.video_display_component.ab_sections_changed.connect(self.ab_sections_changed)
         self.video_display_component.selections_changed.connect(self.selections_changed)
         left_layout.addWidget(self.video_display_component, 5)
@@ -364,12 +364,14 @@ class HomeInterface(QWidget):
         left_layout.addWidget(task_list_container, 2)
         
         # 操作按钮容器
-        button_container = CardWidget(self)
+        button_container = QtWidgets.QWidget(self)
         self._button_container = button_container
         button_container.setObjectName("ocrActionCard")
+        button_container.setMinimumHeight(58)
+        button_container.setMaximumHeight(68)
         button_layout = QHBoxLayout()
-        button_layout.setContentsMargins(12, 10, 12, 10)
-        button_layout.setSpacing(8)
+        button_layout.setContentsMargins(10, 8, 10, 8)
+        button_layout.setSpacing(6)
         
         self.file_button = PushButton("Thêm video", self)
         self.file_button.setIcon(FluentIcon.FOLDER)
@@ -416,7 +418,7 @@ class HomeInterface(QWidget):
         self._set_result_actions(False)
         
         button_container.setLayout(button_layout)
-        left_layout.addWidget(button_container)
+        settings_outer.insertWidget(max(0, settings_outer.count() - 1), button_container)
 
         main_layout.addLayout(right_layout, 1)
         main_layout.addLayout(left_layout, 2)
@@ -425,7 +427,6 @@ class HomeInterface(QWidget):
             output_container,
             settings_container,
             task_list_container,
-            button_container,
         )
         self._ocr_section_labels = (
             preview_title,
@@ -448,9 +449,9 @@ class HomeInterface(QWidget):
             f"#ocrPageHeader {{ background:{surface}; border:1px solid {border};"
             "border-left:4px solid #28bfd2; border-radius:14px; }}"
             f"QLabel#ocrPageTitle {{ color:{text}; background:transparent;"
-            "font-size:15px; font-weight:800; }}"
+            "font-size:20px; font-weight:800; }}"
             f"QLabel#ocrPageHint {{ color:{muted}; background:transparent;"
-            "font-size:11px; }}"
+            "font-size:12px; }}"
             f"QLabel#ocrSectionTitle {{ color:{text}; background:{elevated};"
             "border-left:3px solid #28bfd2; border-radius:4px;"
             "padding:5px 8px; font-size:11px; font-weight:800; }}"
@@ -465,10 +466,10 @@ class HomeInterface(QWidget):
         )
         self._page_title.setStyleSheet(
             f"color:{text}; background:transparent;"
-            "font-size:15px; font-weight:800;"
+            "font-size:20px; font-weight:800;"
         )
         self._page_hint.setStyleSheet(
-            f"color:{muted}; background:transparent; font-size:11px;"
+            f"color:{muted}; background:transparent; font-size:12px;"
         )
         if hasattr(self, "preview_time_label"):
             self.preview_time_label.setStyleSheet(
@@ -490,12 +491,12 @@ class HomeInterface(QWidget):
         self.output_text.setStyleSheet(
             f"QPlainTextEdit {{ background:{'#080d14' if dark else '#f8fbfd'};"
             f"color:{text}; border:1px solid {border}; border-radius:10px;"
-            "font:11px Consolas; padding:8px; }}"
+            "font:12px Consolas; padding:8px; }}"
         )
         self.result_text.setStyleSheet(
             f"QPlainTextEdit {{ background:{'#080d14' if dark else '#f8fbfd'};"
             f"color:{text}; border:1px solid {border}; border-radius:10px;"
-            "font:11px Consolas; padding:8px; }}"
+            "font:12px Consolas; padding:8px; }}"
         )
         if hasattr(self, "task_list_component"):
             self.task_list_component.setStyleSheet(
@@ -510,6 +511,10 @@ class HomeInterface(QWidget):
             self._settings_container.setStyleSheet(
                 f"#ocrSettingsCard {{ {surface_style} }}"
                 + f" QLabel {{ color:{text}; background:transparent; }}"
+            )
+        if hasattr(self, "_button_container"):
+            self._button_container.setStyleSheet(
+                "QWidget#ocrActionCard { background:transparent; border:none; }"
             )
     
     def _toggle_translation_style(self):

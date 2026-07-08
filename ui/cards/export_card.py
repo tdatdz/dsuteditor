@@ -6,7 +6,15 @@ from datetime import datetime
 
 from PySide6.QtCore import QProcess, QSettings, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QVBoxLayout,
+)
 from qfluentwidgets import FluentIcon, PrimaryPushButton, ProgressBar, PushButton
 
 from backend.config import APP_ROOT
@@ -18,8 +26,13 @@ from ui.cards.tool_card_base import ToolCard
 
 class ExportCard(ToolCard):
     def __init__(self, state: VideoProjectState, parent=None):
-        super().__init__("7. Xuất video", parent, start_expanded=False)
+        super().__init__("Export", parent, collapsible=False, start_expanded=True)
         self._state = state
+        self.setMinimumHeight(156)
+        self.setMaximumHeight(214)
+        self._header.setFixedHeight(38)
+        self.content_layout.setContentsMargins(12, 8, 12, 10)
+        self.content_layout.setSpacing(8)
         self._process = QProcess(self)
         self._process.setProcessChannelMode(QProcess.MergedChannels)
         self._process.readyReadStandardOutput.connect(self._read_output)
@@ -28,24 +41,36 @@ class ExportCard(ToolCard):
         self._settings = QSettings("ImDsut", "VideoEditor")
         self._last_output_path = ""
 
+        dock_grid = QGridLayout()
+        dock_grid.setContentsMargins(0, 0, 0, 0)
+        dock_grid.setHorizontalSpacing(10)
+        dock_grid.setVerticalSpacing(7)
+        dock_grid.setColumnStretch(0, 2)
+        dock_grid.setColumnStretch(1, 2)
+        dock_grid.setColumnStretch(2, 3)
+        dock_grid.setColumnStretch(3, 2)
+        dock_grid.setColumnMinimumWidth(0, 130)
+        dock_grid.setColumnMinimumWidth(1, 126)
+        dock_grid.setColumnMinimumWidth(2, 170)
+        dock_grid.setColumnMinimumWidth(3, 128)
+
         self._quality = QComboBox()
-        self._quality.addItem("Mặc định (gần bản gốc)", "source")
-        self._quality.addItem("Chất lượng cao", "high")
+        self._quality.addItem("Mặc định", "source")
+        self._quality.addItem("Cao", "high")
         self._quality.addItem("Cân bằng", "balanced")
         self._quality.addItem("Nhanh", "fast")
         self._quality.currentIndexChanged.connect(self._save_options)
-        self.add_row("Chất lượng", self._quality)
+        self._quality.setToolTip("Chọn preset chất lượng export")
 
         self._resolution = QComboBox()
-        self._resolution.addItem("Mặc định (kích thước gốc)", "original")
+        self._resolution.addItem("Gốc", "original")
         self._resolution.addItem("1080p", "1080p")
         self._resolution.addItem("720p", "720p")
         self._resolution.currentIndexChanged.connect(self._save_options)
-        self.add_row("Kích thước", self._resolution)
+        self._resolution.setToolTip("Chọn kích thước đầu ra")
 
         self._filename = QLineEdit()
-        self._filename.setPlaceholderText("Tên video đầu ra")
-        self.add_row("Tên file", self._filename)
+        self._filename.setPlaceholderText("Tên file")
 
         self._base_folder = str(
             self._settings.value(
@@ -55,10 +80,12 @@ class ExportCard(ToolCard):
         )
         self._path = QLabel()
         self._path.setWordWrap(True)
+        self._path.setMaximumHeight(36)
         self._path.setStyleSheet("font-size:11px; background:transparent;")
-        self.content_layout.addWidget(self._path)
 
         folder_actions = QHBoxLayout()
+        folder_actions.setContentsMargins(0, 0, 0, 0)
+        folder_actions.setSpacing(8)
         self._choose_folder_button = PushButton("Chọn thư mục")
         self._choose_folder_button.setIcon(FluentIcon.FOLDER)
         self._choose_folder_button.clicked.connect(self._choose_folder)
@@ -66,25 +93,50 @@ class ExportCard(ToolCard):
         self._default_folder_button.clicked.connect(self._set_default_folder)
         folder_actions.addWidget(self._choose_folder_button)
         folder_actions.addWidget(self._default_folder_button)
-        self.content_layout.addLayout(folder_actions)
 
         self._export = PrimaryPushButton("Xuất video")
         self._export.setIcon(FluentIcon.SEND)
+        self._export.setMinimumHeight(44)
         self._export.clicked.connect(self._start_export)
-        self.content_layout.addWidget(self._export)
 
         self._cancel = PushButton("Hủy export")
         self._cancel.setVisible(False)
         self._cancel.clicked.connect(self._cancel_export)
-        self.content_layout.addWidget(self._cancel)
 
         self._progress = ProgressBar()
         self._progress.setRange(0, 100)
         self._progress.setValue(0)
-        self.content_layout.addWidget(self._progress)
+
+        quality_box = self._compact_field("Chất lượng", self._quality)
+        resolution_box = self._compact_field("Kích thước", self._resolution)
+        name_box = self._compact_field("Tên file", self._filename)
+        action_box = QVBoxLayout()
+        action_box.setContentsMargins(0, 0, 0, 0)
+        action_box.setSpacing(6)
+        action_box.addWidget(self._export)
+        action_box.addWidget(self._cancel)
+        dock_grid.addLayout(quality_box, 0, 0)
+        dock_grid.addLayout(resolution_box, 0, 1)
+        dock_grid.addLayout(name_box, 0, 2)
+        dock_grid.addLayout(action_box, 0, 3, 2, 1)
+        dock_grid.addLayout(folder_actions, 1, 0, 1, 2)
+        dock_grid.addWidget(self._path, 1, 2)
+        dock_grid.addWidget(self._progress, 2, 0, 1, 4)
+        self.content_layout.addLayout(dock_grid)
         self._restore_saved_options()
         self._refresh_path_label()
         self._state.video_changed.connect(self._suggest_filename)
+
+    @staticmethod
+    def _compact_field(label_text: str, widget) -> QVBoxLayout:
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        label = QLabel(label_text)
+        label.setObjectName("toolValueLabel")
+        layout.addWidget(label)
+        layout.addWidget(widget)
+        return layout
 
     def _save_options(self) -> None:
         self._state.quality = self._quality.currentData()
@@ -105,7 +157,12 @@ class ExportCard(ToolCard):
         self._save_options()
 
     def _refresh_path_label(self) -> None:
+        folder_name = os.path.basename(os.path.normpath(self._base_folder)) or self._base_folder
         self._path.setText(
+            f"Lưu vào: {folder_name}\n"
+            "Tự tạo folder theo thời gian"
+        )
+        self._path.setToolTip(
             f"Thư mục gốc: {self._base_folder}\n"
             "Mỗi lần xuất sẽ tạo thư mục dd.MM.yyyy_HH.mm"
         )
@@ -169,7 +226,8 @@ class ExportCard(ToolCard):
 
         self._expected_duration = command.expected_duration
         self._last_output_path = output_path
-        self._path.setText(output_path)
+        self._path.setText(f"Đang xuất:\n{os.path.basename(output_path)}")
+        self._path.setToolTip(output_path)
         self._progress.setValue(0)
         self._set_exporting(True)
         LogService.instance().info("Bắt đầu export H.264...")
@@ -189,7 +247,7 @@ class ExportCard(ToolCard):
     def _finished(self, exit_code: int, _status) -> None:
         if exit_code == 0:
             self._progress.setValue(100)
-            LogService.instance().success(f"Export hoàn tất: {self._path.text()}")
+            LogService.instance().success(f"Export hoàn tất: {self._last_output_path}")
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(self._last_output_path)))
         else:
             LogService.instance().error(f"FFmpeg dừng với mã lỗi {exit_code}.")

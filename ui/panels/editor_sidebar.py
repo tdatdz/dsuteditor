@@ -21,7 +21,8 @@ class EditorSidebar(ScrollArea):
         super().__init__(parent)
         self._state = state
         self.setObjectName("EditorSidebar")
-        self.setMinimumWidth(390)
+        self.setMinimumWidth(320)
+        self.setMaximumWidth(420)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
         content = QWidget()

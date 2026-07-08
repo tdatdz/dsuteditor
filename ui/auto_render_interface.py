@@ -976,9 +976,10 @@ class AutoRenderInterface(QWidget):
         )
         self.titleLabel.hide()
         self.subtitleLabel.hide()
-        self.outputFolderBtn = PushButton("Chọn thư mục lưu")
+        self.outputFolderBtn = PushButton("Chọn nơi lưu")
         self.outputFolderBtn.setObjectName("autoSecondaryButton")
         self.outputFolderBtn.setIcon(FluentIcon.FOLDER)
+        self.outputFolderBtn.setToolTip("Chọn thư mục lưu batch")
         self.outputFolderBtn.clicked.connect(self._choose_output_folder)
 
         dashboard = QGridLayout()
@@ -1708,7 +1709,7 @@ class AutoRenderInterface(QWidget):
         self.queueTable = QTableWidget(0, 8, self)
         self.queueTable.setObjectName("autoQueueTable")
         self.queueTable.setHorizontalHeaderLabels(
-            ["", "#", "Video", "SRT/TXT", "Chế độ", "Ghép phụ đề", "Output", "Tiến độ"]
+            ["", "#", "Video", "SRT/TXT", "Mode", "Ghép sub", "Output", "Tiến độ"]
         )
         self.selectAllHeaderItem = QTableWidgetItem("")
         self.selectAllHeaderItem.setTextAlignment(Qt.AlignCenter)
@@ -1868,17 +1869,22 @@ class AutoRenderInterface(QWidget):
         self.stopBtn.clicked.connect(self._stop_queue)
         actions_left.addWidget(self.startBtn)
         actions_left.addWidget(self.stopBtn)
-        self.openFolderBtn = PushButton("Mở thư mục batch")
+        self.openFolderBtn = PushButton("Mở batch")
         self.openFolderBtn.setObjectName("autoSecondaryButton")
         self.openFolderBtn.setIcon(FluentIcon.FOLDER)
+        self.openFolderBtn.setToolTip("Mở thư mục batch")
         self.openFolderBtn.clicked.connect(self._open_session_folder)
-        actions_left.addWidget(self.outputFolderBtn)
-        actions_left.addWidget(self.openFolderBtn)
+        folder_row = QHBoxLayout()
+        folder_row.setSpacing(8)
+        folder_row.addWidget(self.outputFolderBtn, 1)
+        folder_row.addWidget(self.openFolderBtn, 1)
+        actions_left.addLayout(folder_row)
         completion_box = QFrame(self)
         completion_box.setObjectName("autoActionSideBox")
         completion_box.setAttribute(Qt.WA_StyledBackground, True)
+        completion_box.setMinimumWidth(164)
         completion_layout = QVBoxLayout(completion_box)
-        completion_layout.setContentsMargins(12, 10, 12, 10)
+        completion_layout.setContentsMargins(10, 9, 10, 9)
         completion_layout.setSpacing(8)
         after_title = QLabel("Sau khi hoàn tất")
         after_title.setObjectName("autoSectionTitle")
@@ -4574,16 +4580,11 @@ class AutoRenderInterface(QWidget):
         field = t["field"]
         field_alt = t["field_alt"]
         preview = t["preview"]
-        static_surface = "#e7f1f8"
-        accordion_surface = "#f3f8fc"
+        static_surface = t["surface_alt"]
+        accordion_surface = t["surface"]
         if is_dark:
-            surface = "#102337"
-            border = "#4a7698"
-            muted = "#c8daec"
-            field = "#051321"
-            field_alt = "#0c2238"
-            static_surface = "#142d46"
-            accordion_surface = "rgba(20,45,70,220)"
+            static_surface = t["surface_alt"]
+            accordion_surface = t["surface"]
         self.setStyleSheet(
             f"#AutoRenderInterface {{ background:{bg}; color:{text}; }}"
             f"CardWidget#autoCard {{ background:{surface}; border:1px solid {border}; border-radius:8px; }}"
