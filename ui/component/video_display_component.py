@@ -455,23 +455,7 @@ class VideoDisplayComponent(QWidget):
         style = getattr(self, "subtitle_sample_style", None)
         sample_pen = QtGui.QPen(QtGui.QColor(53, 215, 233), 2, Qt.DashLine)
         rect = QRectF(pixel_rect)
-        text_rect = rect.adjusted(6, 3, -6, -3)
-
-        if style and getattr(style, "background_enabled", False):
-            background = self._sample_color(getattr(style, "background_color", "#000000"), "#000000")
-            background.setAlphaF(max(0.0, min(1.0, getattr(style, "background_opacity", 60) / 100)))
-            bg_size = max(0, min(20, int(getattr(style, "background_size", 2))))
-            bg_padding = bg_size
-            bg_rect = rect.adjusted(-bg_padding, -bg_padding, bg_padding, bg_padding)
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(background)
-            painter.drawRoundedRect(bg_rect, 3, 3)
-        elif style is None:
-            background = QtGui.QColor(40, 44, 50, 95)
-            bg_rect = rect.adjusted(1, 1, -1, -1)
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(background)
-            painter.drawRoundedRect(bg_rect, 3, 3)
+        available_rect = rect.adjusted(6, 3, -6, -3)
 
         style_name = getattr(style, "style", "outline") if style else "outline"
         base_font_size = max(12, min(34, int(pixel_rect.height() * 0.34)))
@@ -483,6 +467,35 @@ class VideoDisplayComponent(QWidget):
         font.setBold(style_name == "bold" or style is None)
         font.setItalic(style_name == "italic")
         painter.setFont(font)
+        metrics = QtGui.QFontMetricsF(font)
+        text_flags = Qt.AlignCenter | Qt.TextWordWrap
+        measured = metrics.boundingRect(available_rect, text_flags, sample_text)
+        text_width = min(available_rect.width(), max(24.0, measured.width() + 2))
+        text_height = min(available_rect.height(), max(16.0, measured.height() + 2))
+        text_rect = QRectF(
+            available_rect.center().x() - text_width / 2,
+            available_rect.center().y() - text_height / 2,
+            text_width,
+            text_height,
+        )
+
+        if style and getattr(style, "background_enabled", False):
+            background = self._sample_color(getattr(style, "background_color", "#000000"), "#000000")
+            background.setAlphaF(max(0.0, min(1.0, getattr(style, "background_opacity", 60) / 100)))
+            bg_size = max(0, min(20, int(getattr(style, "background_size", 2))))
+            x_padding = max(1, bg_size)
+            y_padding = max(1, int(round(bg_size * 0.55)))
+            bg_rect = text_rect.adjusted(-x_padding, -y_padding, x_padding, y_padding)
+            bg_rect = bg_rect.intersected(rect.adjusted(1, 1, -1, -1))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(background)
+            painter.drawRoundedRect(bg_rect, 3, 3)
+        elif style is None:
+            background = QtGui.QColor(40, 44, 50, 95)
+            bg_rect = text_rect.adjusted(-2, -1, 2, 1).intersected(rect.adjusted(1, 1, -1, -1))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(background)
+            painter.drawRoundedRect(bg_rect, 3, 3)
 
         shadow_enabled = bool(getattr(style, "shadow_enabled", style_name == "shadow")) if style else False
         if shadow_enabled:
@@ -490,17 +503,17 @@ class VideoDisplayComponent(QWidget):
             shadow.setAlpha(190)
             depth = max(1, min(12, int(getattr(style, "shadow_depth", 4))))
             painter.setPen(shadow)
-            painter.drawText(text_rect.translated(depth, depth), Qt.AlignCenter | Qt.TextWordWrap, sample_text)
+            painter.drawText(text_rect.translated(depth, depth), text_flags, sample_text)
 
         outline_enabled = bool(getattr(style, "outline_enabled", style_name in ("outline", "bold"))) if style else True
         if outline_enabled:
             outline = self._sample_color(getattr(style, "outline_color", "#111111"), "#111111")
             width = max(1, min(16, int(getattr(style, "outline_width", 2)) * 2))
             painter.setPen(QtGui.QPen(outline, width))
-            painter.drawText(text_rect, Qt.AlignCenter | Qt.TextWordWrap, sample_text)
+            painter.drawText(text_rect, text_flags, sample_text)
 
         painter.setPen(self._sample_color(getattr(style, "color", "#FFFFFF") if style else "#FFFFFF", "#FFFFFF"))
-        painter.drawText(text_rect, Qt.AlignCenter | Qt.TextWordWrap, sample_text)
+        painter.drawText(text_rect, text_flags, sample_text)
         painter.setPen(sample_pen)
         painter.setBrush(Qt.NoBrush)
         painter.drawRect(pixel_rect)

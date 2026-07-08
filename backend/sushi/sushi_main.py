@@ -2,8 +2,10 @@
 import sys
 import os
 import re
+import subprocess
 from pathlib import Path
 from .__main__ import parse_args_and_run
+from .demux import ffmpeg_path
 
 def subtitle_sync(argv, opts=None):
     videos = []
@@ -46,8 +48,8 @@ def subtitle_sync(argv, opts=None):
         hdWav = hdVideo + '.wav'
         bdWav = bdVideo + '.wav'
 
-    os.system('ffmpeg -y -i "{0}" "{1}"'.format(hdVideo, hdWav))
-    os.system('ffmpeg -y -i "{0}" "{1}"'.format(bdVideo, bdWav))
+    subprocess.run([ffmpeg_path, "-y", "-i", hdVideo, hdWav], check=True)
+    subprocess.run([ffmpeg_path, "-y", "-i", bdVideo, bdWav], check=True)
 
     (prefix, sep, suffix) = bdVideo.rpartition('.')
 

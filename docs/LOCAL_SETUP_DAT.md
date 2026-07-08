@@ -2,7 +2,7 @@
 
 ## 1. Cấu hình Máy tính Nội bộ (Local Machine)
 - Hệ điều hành: Windows
-- Đường dẫn dự án: `D:\dat\appGITHUB\video-subtitle-extractor`
+- Đường dẫn dự án: `<project-root>`
 - CPU: Intel i3-12100F
 - GPU: NVIDIA RTX 2060 6GB
 - RAM: 16GB
@@ -11,8 +11,8 @@
 - nvcc: Không cài đặt (không yêu cầu cho phiên bản wheel cài đặt tĩnh hiện tại)
 
 ## 2. Phân tách Môi trường (Environments)
-- Môi trường CPU: `D:\dat\appGITHUB\video-subtitle-extractor\venv`
-- Môi trường GPU: `D:\dat\appGITHUB\video-subtitle-extractor\.venv-gpu`
+- Môi trường CPU: `<project-root>\venv`
+- Môi trường GPU: `<project-root>\.venv-gpu`
 
 ## 3. Chiến lược Lưu trữ Bộ đệm Ổ D (D Drive Cache Strategy)
 Các thư mục cache được thiết lập trỏ sang ổ D để tiết kiệm tối đa dung lượng ổ đĩa hệ thống:

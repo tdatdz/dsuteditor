@@ -23,8 +23,9 @@ class VieNeuTTSProvider(TTSProvider):
                 from vieneu import Vieneu
             except Exception as exc:
                 raise RuntimeError(
-                    "Không import được VieNeu-TTS. Hãy kiểm tra repo "
-                    "D:\\dat\\appGITHUB\\VieNeu-TTS hoặc cài package vieneu."
+                    "Không import được VieNeu-TTS trong runtime của app. "
+                    "Hãy bundle VieNeu vào runtime/tts/vieneu hoặc cài package "
+                    "vieneu trong môi trường Python đi kèm app."
                 ) from exc
             self._engine = Vieneu(mode=self.mode)
         return self._engine

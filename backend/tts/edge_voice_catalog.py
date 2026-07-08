@@ -1,33 +1,21 @@
 """Edge TTS voice catalogue helpers.
 
 The app should not hard-code two old Vietnamese voices.  Edge TTS exposes a
-large online voice catalogue; this module loads it from the local edge-tts repo
-when available, with a small offline fallback so the UI never becomes unusable.
+large online voice catalogue; this module loads it from the packaged
+dependency when available, with a small offline fallback so the UI never
+becomes unusable.
 """
 
 from __future__ import annotations
 
 import asyncio
-import os
-import sys
 from typing import Any
 
-
-LOCAL_EDGE_TTS_SRC = r"D:\dat\appGITHUB\edge-tts\src"
-_ADDED_LOCAL_EDGE_TTS_SRC = False
-if os.path.isdir(LOCAL_EDGE_TTS_SRC) and LOCAL_EDGE_TTS_SRC not in sys.path:
-    sys.path.insert(0, LOCAL_EDGE_TTS_SRC)
-    _ADDED_LOCAL_EDGE_TTS_SRC = True
 
 try:  # pragma: no cover - depends on the user's environment.
     import edge_tts
 except Exception:  # pragma: no cover
-    if _ADDED_LOCAL_EDGE_TTS_SRC and LOCAL_EDGE_TTS_SRC in sys.path:
-        sys.path.remove(LOCAL_EDGE_TTS_SRC)
-    try:
-        import edge_tts
-    except Exception:
-        edge_tts = None
+    edge_tts = None
 
 
 FALLBACK_EDGE_VOICES: list[dict[str, Any]] = [

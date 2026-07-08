@@ -2,6 +2,7 @@ import os
 import time
 from backend.tts.srt_parser import parse_srt
 from backend.tts.provider_edge import EdgeTTSProvider
+from backend.tts.provider_nghitts import NghiTTSProvider
 from backend.tts.provider_vieneu import VieNeuTTSProvider
 from backend.tts.timeline_aligner import TimelineAligner
 from backend.tts.audio_utils import (
@@ -68,6 +69,8 @@ class SrtTTSJob:
 
     @staticmethod
     def _create_provider(provider_name: str):
+        if provider_name == "nghitts":
+            return NghiTTSProvider()
         if provider_name == "vieneu":
             return VieNeuTTSProvider()
         return EdgeTTSProvider()

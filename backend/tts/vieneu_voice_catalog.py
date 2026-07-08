@@ -1,8 +1,8 @@
 """VieNeu-TTS voice catalogue helpers.
 
-VieNeu ships a small curated Vietnamese preset list in ``voices.json``.  Reading
-that file is cheap and safe; initializing the actual model is intentionally left
-to the TTS worker so the UI never freezes just by opening the voice dropdown.
+VieNeu is optional.  It is only enabled when the package is installed in the
+app runtime or vendored inside this project; the app must not reach into a
+developer checkout outside the distributable folder.
 """
 
 from __future__ import annotations
@@ -14,19 +14,27 @@ from pathlib import Path
 from typing import Any
 
 
-LOCAL_VIENEU_SRC = r"D:\dat\appGITHUB\VieNeu-TTS\src"
-LOCAL_VIENEU_VOICES = Path(LOCAL_VIENEU_SRC) / "vieneu" / "assets" / "voices.json"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+APP_VIENEU_CANDIDATES = [
+    PROJECT_ROOT / "runtime" / "tts" / "vieneu" / "src",
+    PROJECT_ROOT / "runtime" / "tts" / "vieneu",
+    PROJECT_ROOT / "runtime" / "vieneu" / "src",
+    PROJECT_ROOT / "runtime" / "vieneu",
+]
 
 
 def ensure_vieneu_source_path() -> None:
-    if os.path.isdir(LOCAL_VIENEU_SRC) and LOCAL_VIENEU_SRC not in sys.path:
-        sys.path.insert(0, LOCAL_VIENEU_SRC)
+    for candidate in APP_VIENEU_CANDIDATES:
+        candidate_str = str(candidate)
+        if candidate.is_dir() and candidate_str not in sys.path:
+            sys.path.insert(0, candidate_str)
 
 
 def list_vieneu_voices_sync() -> list[dict[str, Any]]:
     data: dict[str, Any] = {}
-    if LOCAL_VIENEU_VOICES.is_file():
-        data = json.loads(LOCAL_VIENEU_VOICES.read_text(encoding="utf-8"))
+    local_voices = _find_app_local_voices_json()
+    if local_voices is not None:
+        data = json.loads(local_voices.read_text(encoding="utf-8"))
     else:
         try:
             ensure_vieneu_source_path()
@@ -76,6 +84,15 @@ def is_vieneu_available() -> bool:
         return bool(list_vieneu_voices_sync())
     except Exception:
         return False
+
+
+def _find_app_local_voices_json() -> Path | None:
+    for candidate in APP_VIENEU_CANDIDATES:
+        package_root = candidate / "vieneu"
+        voices_json = package_root / "assets" / "voices.json"
+        if voices_json.is_file():
+            return voices_json
+    return None
 
 
 def _guess_gender(description: str) -> str:

@@ -1,6 +1,6 @@
 {
-  "srt_path": "D:/dat/appGITHUB/video-subtitle-extractor/test/op\\tts_timeline_optimized.srt",
-  "video_path": "D:/dat/appGITHUB/video-subtitle-extractor/test/test_en.mp4",
+  "srt_path": "test/op/tts_timeline_optimized.srt",
+  "video_path": "test/test_en.mp4",
   "total_items": 34,
   "warning_count": 22,
   "items": [
@@ -436,6 +436,6 @@
     }
   ],
   "video_duration_ms": 120020,
-  "output_voice_path": "D:/dat/appGITHUB/video-subtitle-extractor/test/op\\voice_only.wav",
-  "output_video_path": "D:/dat/appGITHUB/video-subtitle-extractor/test/op\\video_with_tts.mp4"
+  "output_voice_path": "test/op/voice_only.wav",
+  "output_video_path": "test/op/video_with_tts.mp4"
 }

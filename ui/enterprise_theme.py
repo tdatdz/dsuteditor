@@ -12,47 +12,47 @@ def enterprise_tokens(dark: bool) -> dict[str, str]:
     """Return the design tokens used by the shell and feature pages."""
     if dark:
         return {
-            "window": "#06111d",
-            "bg": "#07111d",
-            "surface": "#0e1b2a",
-            "surface_alt": "#122236",
-            "surface_strong": "#17283d",
-            "field": "#071421",
-            "field_alt": "#0b1b2b",
-            "border": "#21364c",
-            "border_soft": "#17283a",
-            "text": "#f4f8fc",
-            "text_soft": "#dce8f4",
-            "muted": "#8ca4be",
-            "disabled_bg": "#111b29",
-            "disabled_text": "#65788f",
-            "accent": "#35d7e9",
-            "accent_soft": "#0f3340",
-            "primary": "#41dff1",
+            "window": "#030b14",
+            "bg": "#071421",
+            "surface": "#102337",
+            "surface_alt": "#162e47",
+            "surface_strong": "#1d3a57",
+            "field": "#051321",
+            "field_alt": "#0c2238",
+            "border": "#426b8c",
+            "border_soft": "#315370",
+            "text": "#f7fbff",
+            "text_soft": "#e8f3ff",
+            "muted": "#c2d5e8",
+            "disabled_bg": "#18283b",
+            "disabled_text": "#9eb2c8",
+            "accent": "#39dff1",
+            "accent_soft": "#123f4f",
+            "primary": "#45e4f2",
             "danger": "#ff5364",
             "success": "#4dde80",
             "warning": "#ffce48",
-            "preview": "#030913",
+            "preview": "#010814",
             "selection_text": "#061117",
         }
     return {
-        "window": "#edf3f8",
-        "bg": "#f4f7fb",
+        "window": "#e7eff7",
+        "bg": "#f2f6fb",
         "surface": "#ffffff",
-        "surface_alt": "#edf4fa",
-        "surface_strong": "#e4edf5",
+        "surface_alt": "#e7f0f8",
+        "surface_strong": "#d6e5f0",
         "field": "#ffffff",
-        "field_alt": "#f8fbfd",
-        "border": "#c7d4e2",
-        "border_soft": "#d9e3ec",
-        "text": "#142437",
-        "text_soft": "#22364a",
-        "muted": "#5d7288",
-        "disabled_bg": "#e2eaf2",
-        "disabled_text": "#8797a8",
-        "accent": "#20bfd1",
-        "accent_soft": "#dff7fb",
-        "primary": "#28c9dc",
+        "field_alt": "#f7fbff",
+        "border": "#8fa9bf",
+        "border_soft": "#b4c6d7",
+        "text": "#102235",
+        "text_soft": "#20384e",
+        "muted": "#3e5872",
+        "disabled_bg": "#dfe8f1",
+        "disabled_text": "#657b91",
+        "accent": "#16b8cc",
+        "accent_soft": "#d7f4f8",
+        "primary": "#20c6d8",
         "danger": "#d94155",
         "success": "#148f66",
         "warning": "#9a6700",
@@ -68,6 +68,7 @@ def enterprise_app_stylesheet(dark: bool) -> str:
     QWidget {{
         font-family: "Segoe UI";
         font-size: 13px;
+        font-weight: 500;
         color: {t["text"]};
         background: {t["bg"]};
     }}
@@ -84,7 +85,7 @@ def enterprise_app_stylesheet(dark: bool) -> str:
     CardWidget, QFrame#autoPreviewFrame {{
         background: {t["surface"]};
         border: 1px solid {t["border"]};
-        border-radius: 14px;
+        border-radius: 9px;
     }}
 
     QLabel {{
@@ -98,6 +99,7 @@ def enterprise_app_stylesheet(dark: bool) -> str:
     QLabel#toolSectionTitle {{
         color: {t["text"]};
         font-weight: 800;
+        font-size: 14px;
         background: transparent;
     }}
 
@@ -116,11 +118,18 @@ def enterprise_app_stylesheet(dark: bool) -> str:
         background: {t["field"]};
         color: {t["text"]};
         border: 1px solid {t["border"]};
-        border-radius: 9px;
+        border-radius: 8px;
         selection-background-color: {t["accent"]};
         selection-color: {t["selection_text"]};
-        padding: 5px 8px;
-        min-height: 28px;
+        padding: 6px 9px;
+        min-height: 30px;
+    }}
+
+    QLineEdit:hover, QTextEdit:hover, QPlainTextEdit:hover, QListWidget:hover,
+    QTreeWidget:hover, QTableWidget:hover, QTableView:hover, QComboBox:hover,
+    QSpinBox:hover, QDoubleSpinBox:hover {{
+        border-color: {t["accent"]};
+        background: {t["field_alt"]};
     }}
 
     QComboBox QAbstractItemView {{
@@ -161,8 +170,8 @@ def enterprise_app_stylesheet(dark: bool) -> str:
         border: 0;
         border-right: 1px solid {t["border"]};
         border-bottom: 1px solid {t["border"]};
-        padding: 7px 8px;
-        font-weight: 700;
+        padding: 8px 9px;
+        font-weight: 800;
     }}
 
     QTableWidget, QTableView {{
@@ -184,10 +193,10 @@ def enterprise_app_stylesheet(dark: bool) -> str:
         background: {t["surface_strong"]};
         color: {t["text_soft"]};
         border: 1px solid {t["border"]};
-        border-radius: 10px;
+        border-radius: 8px;
         padding: 8px 13px;
-        min-height: 32px;
-        font-weight: 600;
+        min-height: 34px;
+        font-weight: 800;
     }}
 
     QPushButton:hover {{
@@ -198,20 +207,27 @@ def enterprise_app_stylesheet(dark: bool) -> str:
 
     QPushButton:pressed {{
         background: {t["field_alt"]};
+        border-color: {t["primary"]};
     }}
 
     PrimaryPushButton {{
         background: {t["primary"]};
         color: #061117;
         border: 1px solid {t["primary"]};
-        border-radius: 10px;
-        font-weight: 800;
+        border-radius: 8px;
+        font-weight: 900;
     }}
 
     PrimaryPushButton:hover {{
         background: #65e9f5;
         border-color: #65e9f5;
         color: #061117;
+    }}
+
+    PrimaryPushButton:disabled {{
+        background: {t["disabled_bg"]};
+        color: {t["disabled_text"]};
+        border: 1px solid {t["border_soft"]};
     }}
 
     QPushButton:disabled {{
@@ -248,6 +264,10 @@ def enterprise_app_stylesheet(dark: bool) -> str:
     QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
         background: {t["primary"]};
         border-color: {t["primary"]};
+    }}
+
+    QCheckBox::indicator:hover, QRadioButton::indicator:hover {{
+        border-color: {t["accent"]};
     }}
 
     QScrollBar:vertical {{

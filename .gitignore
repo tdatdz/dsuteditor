@@ -367,6 +367,16 @@ $RECYCLE.BIN/
 /installer_output/
 /entitlements.plist
 
+# Local TTS voice models. Keep model binaries out of git; add them locally.
+/models/tts/**/*.onnx*
+
+# Optional packaged TTS runtime environments.
+!/runtime/tts/requirements.txt
+/runtime/tts/.venv/
+/runtime/tts/piper/.venv/
+/runtime/tts/piper/venv/
+/runtime/tts/piper/python/
+
 # Local GPU/cache/temp artifacts
 .venv-gpu/
 .runtime/

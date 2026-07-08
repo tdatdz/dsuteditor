@@ -2,11 +2,28 @@ import os
 import subprocess
 import json
 import logging
+from pathlib import Path
+
 logger = logging.getLogger(__name__)
+
+
+APP_ROOT = Path(__file__).resolve().parents[2]
+BUNDLED_FFMPEG_DIR = APP_ROOT / "ffmpeg" / "bin"
+
+
+def _media_tool(name):
+    executable = f"{name}.exe" if os.name == "nt" else name
+    bundled = BUNDLED_FFMPEG_DIR / executable
+    return str(bundled) if bundled.is_file() else name
+
+
+FFMPEG = _media_tool("ffmpeg")
+FFPROBE = _media_tool("ffprobe")
+
 
 def get_audio_duration_ms(audio_path):
     cmd = [
-        "ffprobe", "-v", "error", 
+        FFPROBE, "-v", "error", 
         "-show_entries", "format=duration", 
         "-of", "default=noprint_wrappers=1:nokey=1", 
         audio_path
@@ -22,7 +39,7 @@ def get_audio_duration_ms(audio_path):
 def create_silence_wav(duration_ms, output_path, sample_rate=44100):
     duration_s = duration_ms / 1000.0
     cmd = [
-        "ffmpeg", "-y", "-f", "lavfi", 
+        FFMPEG, "-y", "-f", "lavfi", 
         "-i", f"anullsrc=r={sample_rate}:cl=mono", 
         "-t", str(duration_s),
         "-c:a", "pcm_s16le", 
@@ -37,7 +54,7 @@ def create_silence_wav(duration_ms, output_path, sample_rate=44100):
 
 def convert_to_wav(input_path, output_path, sample_rate=44100):
     cmd = [
-        "ffmpeg", "-y", "-i", input_path,
+        FFMPEG, "-y", "-i", input_path,
         "-ar", str(sample_rate), "-ac", "1",
         "-c:a", "pcm_s16le", output_path
     ]
@@ -50,7 +67,7 @@ def convert_to_wav(input_path, output_path, sample_rate=44100):
 
 def change_audio_speed(input_path, output_path, speed_ratio):
     cmd = [
-        "ffmpeg", "-y", "-i", input_path,
+        FFMPEG, "-y", "-i", input_path,
         "-filter:a", f"atempo={speed_ratio}",
         "-c:a", "pcm_s16le", output_path
     ]
@@ -64,7 +81,7 @@ def change_audio_speed(input_path, output_path, speed_ratio):
 def pad_audio_to_duration(input_path, output_path, target_duration_ms):
     target_s = target_duration_ms / 1000.0
     cmd = [
-        "ffmpeg", "-y", "-i", input_path,
+        FFMPEG, "-y", "-i", input_path,
         "-af", "apad", "-t", str(target_s),
         "-c:a", "pcm_s16le", output_path
     ]
@@ -78,7 +95,7 @@ def pad_audio_to_duration(input_path, output_path, target_duration_ms):
 def trim_audio_to_duration(input_path, output_path, target_duration_ms):
     target_s = target_duration_ms / 1000.0
     cmd = [
-        "ffmpeg", "-y", "-i", input_path,
+        FFMPEG, "-y", "-i", input_path,
         "-t", str(target_s),
         "-c:a", "pcm_s16le", output_path
     ]
@@ -93,7 +110,7 @@ def trim_audio_to_duration(input_path, output_path, target_duration_ms):
 def trim_audio_silence(input_path, output_path):
     """Remove transport silence added by TTS while retaining natural pauses."""
     cmd = [
-        "ffmpeg",
+        FFMPEG,
         "-y",
         "-i",
         input_path,
@@ -142,7 +159,7 @@ def concat_audio_files(file_paths, output_path):
             f.write(f"file '{p_abs}'\n")
             
     cmd = [
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
+        FFMPEG, "-y", "-f", "concat", "-safe", "0",
         "-i", concat_txt_path, "-c", "copy", output_path
     ]
     try:
@@ -162,7 +179,7 @@ def merge_voice_with_video(
     if keep_original_audio:
         original_volume = max(0.0, min(1.0, float(original_volume)))
         cmd = [
-            "ffmpeg", "-y", "-i", video_path, "-i", voice_path,
+            FFMPEG, "-y", "-i", video_path, "-i", voice_path,
             "-filter_complex",
             (
                 f"[0:a]volume={original_volume:.3f}[bg];"
@@ -174,7 +191,7 @@ def merge_voice_with_video(
         ]
     else:
         cmd = [
-            "ffmpeg", "-y", "-i", video_path, "-i", voice_path,
+            FFMPEG, "-y", "-i", video_path, "-i", voice_path,
             "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
             output_path

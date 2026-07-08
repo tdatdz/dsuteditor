@@ -226,16 +226,18 @@ def generate_styled_ass(state: VideoProjectState) -> str:
     primary = _ass_color(style.color, 100)
     if style.background_enabled:
         border_style = 3
-        outline = _clamp_int(getattr(style, "background_size", 2), 0, 20)
+        outline = max(1, _clamp_int(getattr(style, "background_size", 2), 0, 20))
         outline_color = _ass_color(style.background_color, style.background_opacity)
-        background = _ass_color(getattr(style, "shadow_color", "#000000"), 100)
+        background = outline_color
     else:
         border_style = 1
         outline = _clamp_int(getattr(style, "outline_width", 2), 0, 20) if outline_enabled else 0
         outline_color = _ass_color(getattr(style, "outline_color", "#000000"), 100)
         background = _ass_color(getattr(style, "shadow_color", "#000000"), 100)
         
-    shadow = _clamp_int(getattr(style, "shadow_depth", 4), 0, 20) if shadow_enabled else 0
+    shadow = 0 if style.background_enabled else (
+        _clamp_int(getattr(style, "shadow_depth", 4), 0, 20) if shadow_enabled else 0
+    )
     bold = -1 if style.style == "bold" else 0
     italic = -1 if style.style == "italic" else 0
     scale_x = _clamp_float(getattr(style, "scale_x", 1.0), 0.25, 5.0)

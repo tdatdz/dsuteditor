@@ -48,6 +48,11 @@ from backend.tts.edge_voice_catalog import (
     list_edge_voices_sync,
     voice_label,
 )
+from backend.tts.nghitts_voice_catalog import (
+    is_nghitts_runtime_available,
+    list_nghitts_voices_sync,
+    nghitts_voice_label,
+)
 from backend.tts.srt_parser import parse_srt
 from backend.tts.tts_worker import TTSWorker
 from backend.tts.vieneu_voice_catalog import (
@@ -105,6 +110,8 @@ class TTSDubbingInterface(QWidget):
         self._edge_voices: list[dict] = []
         self._vieneu_voices: list[dict] = list_vieneu_voices_sync()
         self._vieneu_available = is_vieneu_available()
+        self._nghitts_voices: list[dict] = list_nghitts_voices_sync()
+        self._nghitts_runtime_available = is_nghitts_runtime_available()
         self._setup_ui()
         self._populate_edge_voices(FALLBACK_EDGE_VOICES, live=False)
         self._load_edge_voices()
@@ -190,6 +197,8 @@ class TTSDubbingInterface(QWidget):
         if self._vieneu_available:
             self.providerCombo.addItem("VieNeu local · giọng Việt")
             self.providerCombo.setItemData(self.providerCombo.count() - 1, "vieneu")
+        self.providerCombo.addItem("NghiTTS local · Piper ONNX")
+        self.providerCombo.setItemData(self.providerCombo.count() - 1, "nghitts")
         self.providerCombo.currentIndexChanged.connect(self._provider_changed)
         self.languageFilterCombo = StableComboBox(self, visible_items=10, popup_width=320)
         self.languageFilterCombo.currentIndexChanged.connect(self._filter_voices)
@@ -484,6 +493,8 @@ class TTSDubbingInterface(QWidget):
         if self._vieneu_available:
             self.providerCombo.addItem("VieNeu local · giọng Việt")
             self.providerCombo.setItemData(self.providerCombo.count() - 1, "vieneu")
+        self.providerCombo.addItem("NghiTTS local · Piper ONNX")
+        self.providerCombo.setItemData(self.providerCombo.count() - 1, "nghitts")
         self.providerCombo.currentIndexChanged.connect(self._provider_changed)
         self.languageFilterCombo = StableComboBox(self, visible_items=10, popup_width=320)
         self.languageFilterCombo.currentIndexChanged.connect(self._filter_voices)
@@ -835,7 +846,8 @@ class TTSDubbingInterface(QWidget):
         if not hasattr(self, "srtTable"):
             return
         provider, voice = self._current_voice_selection() if hasattr(self, "voiceCombo") else ("edge", "")
-        voice_display = voice or "Chưa chọn"
+        voice_display = self.voiceCombo.currentText() if hasattr(self, "voiceCombo") else voice
+        voice_display = voice_display or voice or "Chưa chọn"
         self.srtTable.blockSignals(True)
         self.srtTable.setRowCount(len(items))
         for row, item in enumerate(items):
@@ -984,8 +996,13 @@ class TTSDubbingInterface(QWidget):
         self._voice_catalog_worker.start()
 
     def _reload_voice_catalog(self) -> None:
-        if self.providerCombo.currentData() == "edge":
+        provider = self.providerCombo.currentData()
+        if provider == "edge":
             self._load_edge_voices()
+        elif provider == "nghitts":
+            self._nghitts_voices = list_nghitts_voices_sync()
+            self._nghitts_runtime_available = is_nghitts_runtime_available()
+            self._provider_changed()
         else:
             self._vieneu_voices = list_vieneu_voices_sync()
             self._provider_changed()
@@ -1010,12 +1027,14 @@ class TTSDubbingInterface(QWidget):
     def _provider_changed(self) -> None:
         self._refresh_language_filter()
         self._filter_voices()
-        is_edge = self.providerCombo.currentData() == "edge"
-        self.speechRateBox.setEnabled(is_edge)
+        provider = self.providerCombo.currentData()
+        is_edge = provider == "edge"
+        is_nghitts = provider == "nghitts"
+        self.speechRateBox.setEnabled(is_edge or is_nghitts)
         self.pitchBox.setEnabled(is_edge)
-        self.voiceVolumeBox.setEnabled(is_edge)
+        self.voiceVolumeBox.setEnabled(is_edge or is_nghitts)
         if hasattr(self, "voiceVolumeSlider"):
-            self.voiceVolumeSlider.setEnabled(is_edge)
+            self.voiceVolumeSlider.setEnabled(is_edge or is_nghitts)
 
     def _refresh_language_filter(self) -> None:
         provider = self.providerCombo.currentData()
@@ -1037,7 +1056,11 @@ class TTSDubbingInterface(QWidget):
 
     def _active_voices(self, provider: str | None = None) -> list[dict]:
         provider = provider or self.providerCombo.currentData()
-        return self._vieneu_voices if provider == "vieneu" else self._edge_voices
+        if provider == "vieneu":
+            return self._vieneu_voices
+        if provider == "nghitts":
+            return self._nghitts_voices
+        return self._edge_voices
 
     def _filter_voices(self) -> None:
         provider = self.providerCombo.currentData() or "edge"
@@ -1111,6 +1134,8 @@ class TTSDubbingInterface(QWidget):
     def _voice_display_label(provider: str, voice: dict) -> str:
         if provider == "vieneu":
             return vieneu_voice_label(voice)
+        if provider == "nghitts":
+            return nghitts_voice_label(voice)
         return voice_label(voice)
 
     def _update_voice_status(
@@ -1121,6 +1146,12 @@ class TTSDubbingInterface(QWidget):
         if provider == "vieneu":
             self.voiceStatusLabel.setText(
                 f"VieNeu local: {visible_count}/{total} giọng Việt khả dụng trực tiếp từ voices.json."
+            )
+            return
+        if provider == "nghitts":
+            runtime = "runtime sẵn sàng" if self._nghitts_runtime_available else "thiếu piper-tts/onnxruntime"
+            self.voiceStatusLabel.setText(
+                f"NghiTTS local: {visible_count}/{total} giọng từ models/tts · {runtime}."
             )
             return
         source = "catalog online" if self._edge_catalog_live else "fallback/offline"

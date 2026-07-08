@@ -3,8 +3,8 @@
 This screen is intentionally state-driven: the user chooses a processing mode,
 then only relevant options and actions become available. It reuses existing
 Gemini workers for AI hard-subtitle/audio extraction and the existing FFmpeg
-export builder for rendering, so Menu edits such as blur/logo/text can be
-carried into the final video without duplicating export logic.
+export builder for rendering, while Auto Render keeps its own template snapshot
+for each queue row.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
-    QButtonGroup,
     QComboBox,
     QCompleter,
     QDialog,
@@ -51,7 +50,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPlainTextEdit,
-    QRadioButton,
     QScrollArea,
     QSlider,
     QSizePolicy,
@@ -211,14 +209,14 @@ class AutoAccordionSection(QFrame):
         self.chevron.setFixedWidth(26)
         self.chevron.setVisible(self._collapsible)
 
-        header = QWidget(self)
-        header.setObjectName("autoAccordionHeaderWrap")
-        header_layout = QHBoxLayout(header)
+        self.headerWrap = QWidget(self)
+        self.headerWrap.setObjectName("autoAccordionHeaderWrap")
+        header_layout = QHBoxLayout(self.headerWrap)
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(0)
         header_layout.addWidget(self.headerButton, 1)
         header_layout.addWidget(self.chevron)
-        root.addWidget(header)
+        root.addWidget(self.headerWrap)
 
         self.body = QWidget(self)
         self.body.setObjectName("autoAccordionBody")
@@ -243,8 +241,11 @@ class AutoAccordionSection(QFrame):
         self.chevron.setText("⌄" if self._expanded else "›")
         self.setProperty("expanded", self._expanded)
         self.setProperty("static", not self._collapsible)
-        self.style().unpolish(self)
-        self.style().polish(self)
+        for widget in (self, self.headerWrap, self.headerButton, self.chevron, self.body):
+            widget.setProperty("expanded", self._expanded)
+            widget.setProperty("static", not self._collapsible)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
 
 
 class AutoColorField(QWidget):
@@ -730,6 +731,14 @@ class AutoRenderVideoPreview(QWidget):
         font.setBold((getattr(style, "style", "outline") if style else "outline") == "bold" or style is None)
         font.setItalic((getattr(style, "style", "") if style else "") == "italic")
         self.sampleSubtitleLabel.setFont(font)
+        metrics = self.sampleSubtitleLabel.fontMetrics()
+        text_rect = metrics.boundingRect(0, 0, box_w, box_h, Qt.AlignCenter | Qt.TextWordWrap, self.sampleSubtitleLabel.text())
+        padding = max(0, min(20, int(getattr(style, "background_size", 2)))) if style else 2
+        label_w = min(box_w, max(32, text_rect.width() + padding * 2 + 4))
+        label_h = min(box_h, max(20, text_rect.height() + max(1, padding) + 2))
+        x = int(max(0, min(display_w - label_w, cx - label_w / 2)))
+        y = int(max(0, min(display_h - label_h, cy - label_h / 2)))
+        self.sampleSubtitleLabel.setGeometry(x, y, label_w, label_h)
         self.sampleSubtitleLabel.setStyleSheet(self._sample_label_stylesheet())
         self.sampleSubtitleLabel.show()
         self.sampleSubtitleLabel.raise_()
@@ -853,14 +862,14 @@ class LocalOCRSubtitleWorker(QObject):
 
 
 class AutoRenderInterface(QWidget):
-    """Bulk AI subtitle extraction + template render UI."""
+    """Bulk AI subtitle extraction + render UI."""
 
     DELTA_GROUP_LABELS = {
         "mode": "Mode, ngôn ngữ & phong cách dịch",
         "subtitle_style": "Kiểu chữ phụ đề",
         "subtitle_position": "Vị trí OCR/phụ đề",
         "template_effects": "Hiệu ứng video / blur / logo / nhạc",
-        "render_options": "Tùy chọn render/template",
+        "render_options": "Tùy chọn render",
     }
     MODE_DELTA_KEYS = (
         "mode",
@@ -887,7 +896,7 @@ class AutoRenderInterface(QWidget):
         "subtitle_h_pct",
         "show_subtitle_position_preview",
     )
-    RENDER_DELTA_KEYS = ("use_menu_template", "render_video")
+    RENDER_DELTA_KEYS = ("render_video",)
     TEMPLATE_EFFECT_KEYS = (
         "zoom",
         "speed",
@@ -914,6 +923,8 @@ class AutoRenderInterface(QWidget):
         self._tasks: list[AutoRenderTask] = []
         self._menu_state: VideoProjectState | None = None
         self._template_state = VideoProjectState(self)
+        self._template_state.state_changed.connect(self._refresh_save_state)
+        self._template_state.state_changed.connect(self._disable_ocr_edit_due_to_config)
         self._current_index = -1
         self._current_thread: QThread | None = None
         self._current_worker = None
@@ -940,7 +951,6 @@ class AutoRenderInterface(QWidget):
         self._translation_active_row = -1
         self._autosave_baseline_config: dict = {}
         self._last_delta_groups: dict[str, list[str]] = {}
-        self._subtitle_style_mode = "basic"
 
         self._setup_ui()
         self._connect_ocr_auto_off_controls()
@@ -961,7 +971,7 @@ class AutoRenderInterface(QWidget):
 
         self.titleLabel = TitleLabel("Auto Render Video", self)
         self.subtitleLabel = BodyLabel(
-            "Dịch và render nhiều video theo cùng một cấu hình: sub, vị trí phụ đề, logo, blur và template Menu.",
+            "Dịch và render nhiều video theo cấu hình Auto Render: sub, vị trí phụ đề, logo, blur và thông số xuất.",
             self,
         )
         self.titleLabel.hide()
@@ -1030,27 +1040,41 @@ class AutoRenderInterface(QWidget):
         self._left_sections: list[AutoAccordionSection] = []
         self.dataCard = self._make_left_section(1, "Thiết lập nhận diện", "◎", collapsible=False)
         data_layout = self.dataCard.bodyLayout
+        detect_group, detect_layout = self._make_config_group(
+            "Nguồn nhận diện",
+            "Chọn cách lấy phụ đề cho video; mỗi hàng vẫn lưu cấu hình riêng.",
+        )
         self.modeCombo = StableComboBox(self, visible_items=4, popup_width=280)
         _add_combo_item(self.modeCombo, "--Chọn Mode--", "")
         _add_combo_item(self.modeCombo, "Video OCR (subtitle cứng)", "ocr_local")
         _add_combo_item(self.modeCombo, "AI nhận dạng subtitle cứng", "ai_hardsub")
         _add_combo_item(self.modeCombo, "Audio", "audio")
         self.modeCombo.currentIndexChanged.connect(self._update_mode_state)
-        self._add_form_row(data_layout, "Cách lấy sub", self.modeCombo)
+        self._add_form_row(detect_layout, "Cách lấy sub", self.modeCombo)
+        data_layout.addWidget(detect_group)
 
+        language_group, language_layout = self._make_config_group(
+            "Ngôn ngữ & dịch",
+            "Thiết lập ngôn ngữ dùng cho OCR/AI và bản dịch đầu ra.",
+        )
         self.sourceLanguageCombo = SearchableComboBox(self)
         self._populate_source_languages()
-        self._add_form_row(data_layout, "Ngôn ngữ gốc", self.sourceLanguageCombo)
+        self._add_form_row(language_layout, "Ngôn ngữ gốc", self.sourceLanguageCombo)
 
         self.targetLanguageCombo = SearchableComboBox(self)
         self._populate_target_languages()
-        self._add_form_row(data_layout, "Dịch sang", self.targetLanguageCombo)
+        self._add_form_row(language_layout, "Dịch sang", self.targetLanguageCombo)
 
         self.translationStyleCombo = StableComboBox(self, visible_items=8, popup_width=420)
         for mode in TRANSLATION_MODES:
             self.translationStyleCombo.addItem(mode["label"])
-        self._add_form_row(data_layout, "Phong cách dịch", self.translationStyleCombo)
+        self._add_form_row(language_layout, "Phong cách dịch", self.translationStyleCombo)
+        data_layout.addWidget(language_group)
 
+        mode_group, mode_layout = self._make_config_group(
+            "Thông số theo mode",
+            "Các tùy chọn bên dưới đổi theo mode đang chọn.",
+        )
         self.modeStack = QStackedWidget(self)
         self.modeStack.setObjectName("autoInlineModePanel")
         self.modeStack.setMinimumWidth(0)
@@ -1064,18 +1088,19 @@ class AutoRenderInterface(QWidget):
         self.modeStack.addWidget(self.ocrPanel)
         self.modeStack.addWidget(self.aiPanel)
         self.modeStack.addWidget(self.audioPanel)
-        data_layout.addWidget(self.modeStack)
+        mode_layout.addWidget(self.modeStack)
 
         self.modeHint = QLabel("")
         self.modeHint.setWordWrap(True)
         self.modeHint.setObjectName("autoHelper")
-        data_layout.addWidget(self.modeHint)
+        mode_layout.addWidget(self.modeHint)
+        data_layout.addWidget(mode_group)
         left_layout.addWidget(self.dataCard)
         self._build_subtitle_batch_panel(left_layout)
-        self._build_image_speed_section(left_layout)
-        self._build_simple_left_section(left_layout, 4, "Che mờ (blur)", "◇")
-        self._build_simple_left_section(left_layout, 5, "Nhạc nền", "▤")
         self._template_cards = []
+        self._build_image_speed_section(left_layout)
+        self._build_blur_section(left_layout)
+        self._build_music_section(left_layout)
         self._set_left_section(self.subtitleBatchCard)
 
         left_panel_layout.addWidget(left_scroll, 1)
@@ -1107,7 +1132,8 @@ class AutoRenderInterface(QWidget):
         apply_row.setVerticalSpacing(8)
         self.applyCurrentBtn = PushButton("Áp dụng hiện tại")
         self.applySelectedBtn = PushButton("Áp dụng video đã chọn")
-        self.applyAllBtn = PrimaryPushButton("Áp dụng tất cả")
+        self.applyAllBtn = PushButton("Áp dụng tất cả")
+        self.applyAllBtn.setObjectName("autoPrimaryButton")
         self.applyCurrentBtn.clicked.connect(self._save_current_changes)
         self.applySelectedBtn.clicked.connect(self._open_save_selected_dialog)
         self.applyAllBtn.clicked.connect(self._apply_to_all)
@@ -1130,6 +1156,24 @@ class AutoRenderInterface(QWidget):
         self._left_sections.append(section)
         return section
 
+    def _make_config_group(self, title: str, hint: str = "") -> tuple[QFrame, QVBoxLayout]:
+        group = QFrame(self)
+        group.setObjectName("autoConfigGroup")
+        group.setAttribute(Qt.WA_StyledBackground, True)
+        layout = QVBoxLayout(group)
+        layout.setContentsMargins(10, 9, 10, 10)
+        layout.setSpacing(8)
+        title_label = QLabel(title, group)
+        title_label.setObjectName("autoMiniTitle")
+        title_label.setWordWrap(True)
+        layout.addWidget(title_label)
+        if hint:
+            hint_label = QLabel(hint, group)
+            hint_label.setObjectName("autoHelper")
+            hint_label.setWordWrap(True)
+            layout.addWidget(hint_label)
+        return group, layout
+
     def _set_left_section(self, section_or_key) -> None:
         if isinstance(section_or_key, str):
             target = getattr(self, f"{section_or_key}Section", None)
@@ -1137,14 +1181,11 @@ class AutoRenderInterface(QWidget):
             target = section_or_key
         if target not in getattr(self, "_left_sections", []):
             return
-        should_expand = not getattr(target, "_expanded", False)
         for section in self._left_sections:
             if not getattr(section, "_collapsible", True):
                 section.set_expanded(True)
-            elif section is target:
-                section.set_expanded(should_expand)
-            else:
-                section.set_expanded(False)
+        if getattr(target, "_collapsible", True):
+            target.set_expanded(not getattr(target, "_expanded", False))
         self.leftPanelChevron.setText("⌄")
 
     def _build_simple_left_section(
@@ -1155,11 +1196,50 @@ class AutoRenderInterface(QWidget):
         icon: str,
     ) -> None:
         section = self._make_left_section(number, title, icon)
-        hint = QLabel("Thiết lập chi tiết nằm trong tab Menu và sẽ được kế thừa khi bật template.")
+        hint = QLabel("Thiết lập chi tiết sẽ được bổ sung trực tiếp trong Auto Render ở bước này.")
         hint.setObjectName("autoHelper")
         hint.setWordWrap(True)
         section.bodyLayout.addWidget(hint)
         parent_layout.addWidget(section)
+
+    def _prepare_embedded_tool_card(self, card: QWidget) -> QWidget:
+        if hasattr(card, "_header"):
+            card._header.hide()
+        if hasattr(card, "_content"):
+            card._content.setVisible(True)
+        if hasattr(card, "_collapsible"):
+            card._collapsible = False
+        if hasattr(card, "_expanded"):
+            card._expanded = True
+        card.setMinimumWidth(0)
+        card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        if hasattr(card, "apply_theme"):
+            card.apply_theme(True)
+        return card
+
+    def _build_blur_section(self, parent_layout: QVBoxLayout) -> None:
+        self.blurSection = self._make_left_section(4, "Che mờ (blur)", "◇")
+        hint = QLabel("Thêm vùng blur vào template Auto Render; vùng này sẽ được render bằng backend FFmpeg hiện có.")
+        hint.setObjectName("autoHelper")
+        hint.setWordWrap(True)
+        self.blurSection.bodyLayout.addWidget(hint)
+        self.blurCard = BlurCard(self._template_state, self.blurSection)
+        self._prepare_embedded_tool_card(self.blurCard)
+        self.blurSection.bodyLayout.addWidget(self.blurCard)
+        self._template_cards.append(self.blurCard)
+        parent_layout.addWidget(self.blurSection)
+
+    def _build_music_section(self, parent_layout: QVBoxLayout) -> None:
+        self.musicSection = self._make_left_section(5, "Nhạc nền", "▤")
+        hint = QLabel("Chọn nhạc, âm lượng, delay, thời lượng và chế độ lặp cho video render.")
+        hint.setObjectName("autoHelper")
+        hint.setWordWrap(True)
+        self.musicSection.bodyLayout.addWidget(hint)
+        self.musicCard = MusicCard(self._template_state, self.musicSection)
+        self._prepare_embedded_tool_card(self.musicCard)
+        self.musicSection.bodyLayout.addWidget(self.musicCard)
+        self._template_cards.append(self.musicCard)
+        parent_layout.addWidget(self.musicSection)
 
     def _make_slider_row(
         self,
@@ -1308,58 +1388,47 @@ class AutoRenderInterface(QWidget):
         self._template_state.state_changed.emit()
         self._refresh_save_state()
 
-    def _build_visible_subtitle_control(self, config_layout: QVBoxLayout) -> None:
-        card = QFrame(self)
-        card.setObjectName("autoSubtitleControlCard")
-        card.setAttribute(Qt.WA_StyledBackground, True)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
-
-        style_label = QLabel("Kiểu subtitle")
-        style_label.setObjectName("autoMiniTitle")
-        layout.addWidget(style_label)
-        style_row = QHBoxLayout()
-        style_row.setSpacing(8)
-        self.basicSubtitleStyleBtn = PushButton("Kiểu cơ bản", self)
-        self.basicSubtitleStyleBtn.setObjectName("autoTinyActiveButton")
-        self.advancedSubtitleStyleBtn = PushButton("Kiểu nâng cao", self)
-        self.advancedSubtitleStyleBtn.setObjectName("autoTinyButton")
-        self.basicSubtitleStyleBtn.clicked.connect(lambda: self._set_subtitle_style_mode("basic"))
-        self.advancedSubtitleStyleBtn.clicked.connect(lambda: self._set_subtitle_style_mode("advanced"))
-        style_row.addWidget(self.basicSubtitleStyleBtn)
-        style_row.addWidget(self.advancedSubtitleStyleBtn)
-        layout.addLayout(style_row)
-
+    def _build_subtitle_render_tools(self, layout: QVBoxLayout) -> None:
+        preview_box = QFrame(self)
+        preview_box.setObjectName("autoPreviewToggleBox")
+        preview_box.setAttribute(Qt.WA_StyledBackground, True)
+        preview_layout = QVBoxLayout(preview_box)
+        preview_layout.setContentsMargins(10, 9, 10, 10)
+        preview_layout.setSpacing(8)
+        preview_title = QLabel("Vị trí render")
+        preview_title.setObjectName("autoMiniTitle")
+        preview_layout.addWidget(preview_title)
+        preview_row = QHBoxLayout()
+        preview_row.setSpacing(10)
         self.subtitlePositionPreviewCheck = CheckBox("Hiển thị vị trí phụ đề render", self)
         self.subtitlePositionPreviewCheck.setChecked(False)
         self.subtitlePositionPreviewCheck.toggled.connect(self._subtitle_position_preview_changed)
-        layout.addWidget(self.subtitlePositionPreviewCheck)
-
-        title_row = QHBoxLayout()
-        title_row.setSpacing(8)
+        preview_row.addWidget(self.subtitlePositionPreviewCheck, 1)
         self.batchSubtitlePositionBtn = PushButton("Vị trí phụ đề")
         self.batchSubtitlePositionBtn.setObjectName("autoSubtitleControlButton")
         self.batchSubtitlePositionBtn.setIcon(FluentIcon.EDIT)
         self.batchSubtitlePositionBtn.clicked.connect(self._open_batch_subtitle_dialog)
-        title_row.addWidget(self.batchSubtitlePositionBtn, 1)
-        layout.addLayout(title_row)
-
+        preview_row.addWidget(self.batchSubtitlePositionBtn)
+        preview_layout.addLayout(preview_row)
         hint = QLabel("Chỉnh vị trí/style phụ đề render sau khi đã có SRT. Không phải vùng OCR.")
         hint.setObjectName("autoHelper")
         hint.setWordWrap(True)
-        layout.addWidget(hint)
-        config_layout.addWidget(card)
+        preview_layout.addWidget(hint)
+        layout.addWidget(preview_box)
 
     def _build_subtitle_batch_panel(self, config_layout: QVBoxLayout) -> None:
         self.subtitleBatchCard = self._make_left_section(2, "Chữ & phụ đề", "T")
         subtitle_layout = self.subtitleBatchCard.bodyLayout
+        input_group, input_layout = self._make_config_group(
+            "SRT/TXT đầu vào",
+            "Nhập phụ đề có sẵn hoặc để OCR/AI tạo SRT khi chạy hàng.",
+        )
         self.subtitleBatchStatus = QLabel(
             "Chưa nhập phụ đề. Có thể nhập SRT/TXT hoặc để OCR/AI tạo SRT khi chạy."
         )
         self.subtitleBatchStatus.setObjectName("autoHelper")
         self.subtitleBatchStatus.setWordWrap(True)
-        subtitle_layout.addWidget(self.subtitleBatchStatus)
+        input_layout.addWidget(self.subtitleBatchStatus)
 
         self.subtitleDropZone = QFrame(self)
         self.subtitleDropZone.setObjectName("autoSubtitleImportBox")
@@ -1389,19 +1458,24 @@ class AutoRenderInterface(QWidget):
         drop_buttons.setStretch(0, 1)
         drop_buttons.setStretch(1, 1)
         drop_layout.addLayout(drop_buttons)
-        subtitle_layout.addWidget(self.subtitleDropZone)
+        input_layout.addWidget(self.subtitleDropZone)
+        subtitle_layout.addWidget(input_group)
 
-        self._build_visible_subtitle_control(subtitle_layout)
-
-        self.subtitleStateHolder = QWidget(self.subtitleBatchCard)
+        format_group, format_layout = self._make_config_group(
+            "Định dạng render",
+            "Style này áp dụng cho chữ phụ đề sau khi ghép vào video.",
+        )
+        self._build_subtitle_render_tools(format_layout)
+        self.subtitleStateHolder = QWidget(format_group)
         self.subtitleStateHolder.setObjectName("autoSubtitleState")
         self.subtitleStateHolder.setVisible(True)
         state_layout = QVBoxLayout(self.subtitleStateHolder)
         state_layout.setContentsMargins(0, 0, 0, 0)
         state_layout.setSpacing(8)
-        subtitle_layout.addWidget(self.subtitleStateHolder)
+        format_layout.addWidget(self.subtitleStateHolder)
+        subtitle_layout.addWidget(format_group)
 
-        inline_style_title = QLabel("Kiểu phụ đề (áp dụng cho tất cả)")
+        inline_style_title = QLabel("Chữ chính")
         inline_style_title.setObjectName("autoSectionTitle")
         state_layout.addWidget(inline_style_title)
         self.inlineFontCombo = StableComboBox(self, visible_items=10, popup_width=260)
@@ -1574,7 +1648,6 @@ class AutoRenderInterface(QWidget):
         shadow_row.addWidget(self.inlineShadowColor)
         state_layout.addLayout(shadow_row)
 
-        self._set_subtitle_style_mode("basic", update_style=False)
         config_layout.addWidget(self.subtitleBatchCard)
         self.subtitleBatchCard.setVisible(True)
 
@@ -1611,21 +1684,6 @@ class AutoRenderInterface(QWidget):
         self.removeSelectedBtn.clicked.connect(self._remove_selected)
         self.clearSelectedBtn.clicked.connect(self._remove_selected)
         self.refreshQueueBtn.clicked.connect(self._refresh_failed_rows)
-        self.bulkActionCombo = StableComboBox(self, visible_items=8, popup_width=260)
-        self.bulkActionCombo.setObjectName("autoBulkActionCombo")
-        for label, value in (
-            ("Hành động hàng loạt", ""),
-            ("Gán SRT theo tên", "assign_by_name"),
-            ("Gán SRT theo thứ tự", "assign_by_order"),
-            ("Gán SRT dòng hiện tại", "assign_current"),
-            ("Dịch dòng hiện tại", "translate_current"),
-            ("Dịch dòng chọn", "translate_selected"),
-            ("Dịch tất cả", "translate_all"),
-            ("Tạo SRT thiếu", "generate_missing"),
-            ("Áp dụng template", "apply_template"),
-        ):
-            self.bulkActionCombo.addItem(label, value)
-        self.bulkActionCombo.currentIndexChanged.connect(self._bulk_action_changed)
         for button, width in (
             (self.addVideosBtn, 104),
             (self.addFolderBtn, 112),
@@ -1636,24 +1694,21 @@ class AutoRenderInterface(QWidget):
             button.setMinimumWidth(width)
             button.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
             button.setToolTip(button.text())
-        self.bulkActionCombo.setMinimumWidth(150)
-        self.bulkActionCombo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         queue_actions.addWidget(self.addVideosBtn)
         queue_actions.addWidget(self.addFolderBtn)
         queue_actions.addWidget(self.removeSelectedBtn)
         queue_actions.addWidget(self.clearSelectedBtn)
         queue_actions.addWidget(self.refreshQueueBtn)
-        queue_actions.addWidget(self.bulkActionCombo)
         queue_actions.addStretch()
         queue_layout.addLayout(queue_actions)
         self.queueMetaLabel = QLabel("Tổng: 0 video        Thời lượng: 00:00:00")
         self.queueMetaLabel.setObjectName("autoHelper")
         self.queueMetaLabel.setWordWrap(True)
         queue_layout.addWidget(self.queueMetaLabel)
-        self.queueTable = QTableWidget(0, 9, self)
+        self.queueTable = QTableWidget(0, 8, self)
         self.queueTable.setObjectName("autoQueueTable")
         self.queueTable.setHorizontalHeaderLabels(
-            ["", "#", "Video", "SRT/TXT", "Chế độ", "Ghép phụ đề", "Output", "Tiến độ", "Thao tác"]
+            ["", "#", "Video", "SRT/TXT", "Chế độ", "Ghép phụ đề", "Output", "Tiến độ"]
         )
         self.selectAllHeaderItem = QTableWidgetItem("")
         self.selectAllHeaderItem.setTextAlignment(Qt.AlignCenter)
@@ -1672,7 +1727,6 @@ class AutoRenderInterface(QWidget):
             (5, 94),
             (6, 96),
             (7, 122),
-            (8, 66),
         ):
             queue_header.setSectionResizeMode(col, QHeaderView.Fixed)
             self.queueTable.setColumnWidth(col, width)
@@ -1710,11 +1764,11 @@ class AutoRenderInterface(QWidget):
         self.summaryRow = QHBoxLayout()
         self.summaryRow.setSpacing(8)
         self.summaryRow.setContentsMargins(8, 6, 8, 2)
-        self.totalPill = self._make_summary_pill("Tổng", "0", "muted")
-        self.donePill = self._make_summary_pill("Hoàn thành", "0", "success")
-        self.runningPill = self._make_summary_pill("Đang chạy", "0", "accent")
-        self.pausedPill = self._make_summary_pill("Dừng", "0", "warning")
-        self.failedPill = self._make_summary_pill("Lỗi", "0", "danger")
+        self.totalPill = self._make_summary_pill("Tổng", "0", "muted", "∑")
+        self.donePill = self._make_summary_pill("Hoàn thành", "0", "success", "✓")
+        self.runningPill = self._make_summary_pill("Đang chạy", "0", "accent", "▶")
+        self.pausedPill = self._make_summary_pill("Dừng", "0", "warning", "Ⅱ")
+        self.failedPill = self._make_summary_pill("Lỗi", "0", "danger", "!")
         for pill in (self.totalPill, self.donePill, self.runningPill, self.pausedPill, self.failedPill):
             self.summaryRow.addWidget(pill, 1)
         queue_layout.addLayout(self.summaryRow)
@@ -1722,13 +1776,11 @@ class AutoRenderInterface(QWidget):
 
     def _build_preview_panel(self, parent_layout: QGridLayout) -> None:
         preview_card, preview_layout = self._create_card(
-            "5. Preview template",
+            "5. Preview render",
             "Khung 16:9 để kiểm tra vị trí phụ đề và cấu hình trước khi chạy hàng loạt.",
         )
         preview_card.setMinimumWidth(480)
         preview_controls = QHBoxLayout()
-        self.templateCheck = CheckBox("Kế thừa template từ tab Menu", self)
-        self.templateCheck.setChecked(False)
         self.renderVideoCheck = CheckBox("Render video sau khi tạo SRT", self)
         self.renderVideoCheck.setChecked(True)
         self.ocrEditBtn = PushButton("OCR", self)
@@ -1736,7 +1788,6 @@ class AutoRenderInterface(QWidget):
         self.ocrEditBtn.setCheckable(True)
         self.ocrEditBtn.setFixedWidth(58)
         self.ocrEditBtn.clicked.connect(lambda checked=False: self._set_ocr_edit_mode(bool(checked)))
-        preview_controls.addWidget(self.templateCheck)
         preview_controls.addWidget(self.renderVideoCheck)
         preview_controls.addStretch()
         preview_controls.addWidget(self.ocrEditBtn)
@@ -1806,7 +1857,7 @@ class AutoRenderInterface(QWidget):
         self.progressBar = ProgressBar(self)
         self.progressBar.setValue(0)
         actions_left.addWidget(self.progressBar)
-        self.startBtn = PrimaryPushButton("Chạy hàng đợi")
+        self.startBtn = PushButton("Chạy hàng đợi")
         self.startBtn.setObjectName("autoRunButton")
         self.startBtn.setIcon(FluentIcon.PLAY)
         self.stopBtn = PushButton("Dừng an toàn")
@@ -1823,38 +1874,29 @@ class AutoRenderInterface(QWidget):
         self.openFolderBtn.clicked.connect(self._open_session_folder)
         actions_left.addWidget(self.outputFolderBtn)
         actions_left.addWidget(self.openFolderBtn)
-        scope_title = QLabel("Phạm vi áp dụng")
-        scope_title.setObjectName("autoSectionTitle")
-        scope_title.setWordWrap(True)
-        actions_right.addWidget(scope_title)
-        self.scopeGroup = QButtonGroup(self)
-        self.scopeGroup.setExclusive(True)
-        self.scopeCurrentCheck = QRadioButton("Hiện tại", self)
-        self.scopeSelectedCheck = QRadioButton("Đã chọn", self)
-        self.scopeAllCheck = QRadioButton("Tất cả", self)
-        for button in (self.scopeCurrentCheck, self.scopeSelectedCheck, self.scopeAllCheck):
-            self.scopeGroup.addButton(button)
-        self.scopeCurrentCheck.setToolTip("Chỉ chạy hoặc áp dụng cho video đang chọn.")
-        self.scopeSelectedCheck.setToolTip("Chỉ chạy hoặc áp dụng cho các video đã tick/chọn.")
-        self.scopeAllCheck.setToolTip("Chạy hoặc áp dụng cho toàn bộ hàng video.")
-        self.scopeSelectedCheck.setChecked(True)
-        self.scopeCurrentCheck.clicked.connect(lambda checked: self._set_scope_mode("current" if checked else "selected"))
-        self.scopeSelectedCheck.clicked.connect(lambda checked: self._set_scope_mode("selected" if checked else "all"))
-        self.scopeAllCheck.clicked.connect(lambda checked: self._set_scope_mode("all" if checked else "selected"))
-        for widget in (self.scopeCurrentCheck, self.scopeSelectedCheck, self.scopeAllCheck):
-            actions_right.addWidget(widget)
+        completion_box = QFrame(self)
+        completion_box.setObjectName("autoActionSideBox")
+        completion_box.setAttribute(Qt.WA_StyledBackground, True)
+        completion_layout = QVBoxLayout(completion_box)
+        completion_layout.setContentsMargins(12, 10, 12, 10)
+        completion_layout.setSpacing(8)
         after_title = QLabel("Sau khi hoàn tất")
         after_title.setObjectName("autoSectionTitle")
         after_title.setWordWrap(True)
-        actions_right.addWidget(after_title)
+        completion_layout.addWidget(after_title)
+        after_hint = QLabel("Các tùy chọn này chạy sau khi toàn bộ hàng xử lý xong.")
+        after_hint.setObjectName("autoHelper")
+        after_hint.setWordWrap(True)
+        completion_layout.addWidget(after_hint)
         self.afterOpenFolderCheck = CheckBox("Mở output", self)
         self.afterNotifyCheck = CheckBox("Nhắc xong", self)
         self.afterOpenFolderCheck.setToolTip("Tự mở thư mục output khi hoàn tất.")
         self.afterNotifyCheck.setToolTip("Hiển thị thông báo khi hoàn tất.")
         self.afterOpenFolderCheck.setChecked(True)
         self.afterNotifyCheck.setChecked(True)
-        actions_right.addWidget(self.afterOpenFolderCheck)
-        actions_right.addWidget(self.afterNotifyCheck)
+        completion_layout.addWidget(self.afterOpenFolderCheck)
+        completion_layout.addWidget(self.afterNotifyCheck)
+        actions_right.addWidget(completion_box)
         actions_right.addStretch()
         actions_body.addLayout(actions_left, 6)
         actions_body.addLayout(actions_right, 5)
@@ -1884,12 +1926,13 @@ class AutoRenderInterface(QWidget):
         layout.addWidget(hint_label)
         return card, layout
 
-    def _make_summary_pill(self, label: str, value: str, tone: str) -> QLabel:
-        pill = QLabel(f"{label}\n{value}")
+    def _make_summary_pill(self, label: str, value: str, tone: str, icon: str) -> QLabel:
+        pill = QLabel(f"{icon}  {label}\n{value}")
         pill.setObjectName(f"autoSummaryPill_{tone}")
+        pill.setProperty("summaryIcon", icon)
         pill.setAttribute(Qt.WA_StyledBackground, True)
         pill.setAlignment(Qt.AlignCenter)
-        pill.setMinimumHeight(44)
+        pill.setMinimumHeight(54)
         pill.setMinimumWidth(0)
         pill.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         pill.setToolTip(label)
@@ -1897,7 +1940,8 @@ class AutoRenderInterface(QWidget):
 
     @staticmethod
     def _set_summary_pill(pill: QLabel, label: str, value: int) -> None:
-        pill.setText(f"{label}\n{value}")
+        icon = pill.property("summaryIcon") or ""
+        pill.setText(f"{icon}  {label}\n{value}")
 
     def _update_summary(self) -> None:
         if not hasattr(self, "totalPill"):
@@ -2030,32 +2074,6 @@ class AutoRenderInterface(QWidget):
         text_box.addWidget(meta)
         layout.addLayout(text_box, 1)
         return holder
-
-    def _bulk_action_changed(self) -> None:
-        if not hasattr(self, "bulkActionCombo"):
-            return
-        action = self.bulkActionCombo.currentData()
-        self.bulkActionCombo.blockSignals(True)
-        self.bulkActionCombo.setCurrentIndex(0)
-        self.bulkActionCombo.blockSignals(False)
-        if not action:
-            return
-        if action == "assign_by_name":
-            self._assign_subtitles_by_name()
-        elif action == "assign_by_order":
-            self._assign_subtitles_by_order()
-        elif action == "assign_current":
-            self._assign_subtitle_to_current()
-        elif action == "translate_current":
-            self._translate_current()
-        elif action == "translate_selected":
-            self._translate_selected()
-        elif action == "translate_all":
-            self._translate_all()
-        elif action == "generate_missing":
-            self._generate_missing_subtitles()
-        elif action == "apply_template":
-            self._open_save_selected_dialog()
 
     @staticmethod
     def _format_duration(seconds: float) -> str:
@@ -2209,8 +2227,6 @@ class AutoRenderInterface(QWidget):
             self.inlineBgColorBtn,
             self.inlineOpacitySlider,
             self.inlineBgSizeSlider,
-            self.basicSubtitleStyleBtn,
-            self.advancedSubtitleStyleBtn,
             self.subtitlePositionPreviewCheck,
             self.inlineOutlineCheck,
             self.inlineOutlineSize,
@@ -2237,15 +2253,11 @@ class AutoRenderInterface(QWidget):
             self.removeSelectedBtn,
             self.clearSelectedBtn,
             self.refreshQueueBtn,
-            self.bulkActionCombo,
             self.clearLogBtn,
             self.startBtn,
             self.stopBtn,
             self.openFolderBtn,
             self.outputFolderBtn,
-            self.scopeCurrentCheck,
-            self.scopeSelectedCheck,
-            self.scopeAllCheck,
             self.afterOpenFolderCheck,
             self.afterNotifyCheck,
         ):
@@ -2276,11 +2288,6 @@ class AutoRenderInterface(QWidget):
     def _collect_config(self) -> dict:
         source = self._combo_language_data(self.sourceLanguageCombo)
         ocr_region = self._current_ocr_region()
-        template_source = (
-            self._menu_state
-            if self.templateCheck.isChecked() and self._menu_state is not None
-            else self._template_state
-        )
         return {
             "mode": self.modeCombo.currentData() or "",
             "mode_label": self.modeCombo.currentText(),
@@ -2300,14 +2307,14 @@ class AutoRenderInterface(QWidget):
             "y_pct": self.subtitleY.value(),
             "w_pct": self.subtitleW.value(),
             "h_pct": self.subtitleH.value(),
-            "use_menu_template": self.templateCheck.isChecked(),
+            "use_menu_template": False,
             "render_video": self.renderVideoCheck.isChecked(),
             "ocr_mode": self.ocrModeCombo.currentData(),
             "ocr_gpu": self.ocrGpuCheck.isChecked(),
             "audio_stream": self.audioStreamCombo.currentData() or 0,
             "identify_speakers": self.identifySpeakersCheck.isChecked(),
             "include_sound_cues": not self.soundCuesCheck.isChecked(),
-            "template_snapshot": self._snapshot_template_state(template_source),
+            "template_snapshot": self._snapshot_template_state(self._template_state),
             "batch_subtitle_style": copy.deepcopy(self._template_state.subtitle_style),
         }
 
@@ -2457,31 +2464,12 @@ class AutoRenderInterface(QWidget):
             return list(range(len(self._tasks)))
         return []
 
-    def _set_scope_mode(self, scope: str) -> None:
-        """Keep the scope checkboxes mutually exclusive while preserving the current UI style."""
-        if not all(hasattr(self, name) for name in ("scopeCurrentCheck", "scopeSelectedCheck", "scopeAllCheck")):
-            return
-        if scope not in {"current", "selected", "all"}:
-            scope = "selected"
-        mapping = {
-            "current": self.scopeCurrentCheck,
-            "selected": self.scopeSelectedCheck,
-            "all": self.scopeAllCheck,
-        }
-        for key, widget in mapping.items():
-            widget.blockSignals(True)
-            widget.setChecked(key == scope)
-            widget.blockSignals(False)
-
     def _scope_mode(self) -> str:
-        if hasattr(self, "scopeAllCheck") and self.scopeAllCheck.isChecked():
-            return "all"
-        if hasattr(self, "scopeCurrentCheck") and self.scopeCurrentCheck.isChecked():
-            return "current"
         return "selected"
 
     def _rows_for_run_scope(self) -> list[int]:
-        return self._rows_for_save_scope(self._scope_mode())
+        rows = self._rows_for_save_scope(self._scope_mode())
+        return rows or list(range(len(self._tasks)))
 
     def _apply_delta_to_rows(
         self,
@@ -2697,8 +2685,6 @@ class AutoRenderInterface(QWidget):
             self.inlineBgColorBtn,
             self.inlineOpacitySlider,
             self.inlineBgSizeSlider,
-            self.basicSubtitleStyleBtn,
-            self.advancedSubtitleStyleBtn,
             self.subtitlePositionPreviewCheck,
             self.inlineOutlineCheck,
             self.inlineOutlineSize,
@@ -2719,7 +2705,6 @@ class AutoRenderInterface(QWidget):
             self.outputFpsCombo,
             self.volumeSlider,
             self.muteCheck,
-            self.templateCheck,
             self.renderVideoCheck,
         )
         for control in controls:
@@ -2785,8 +2770,6 @@ class AutoRenderInterface(QWidget):
             self.inlineBgColorBtn,
             self.inlineOpacitySlider,
             self.inlineBgSizeSlider,
-            self.basicSubtitleStyleBtn,
-            self.advancedSubtitleStyleBtn,
             self.subtitlePositionPreviewCheck,
             self.ocrEditBtn,
             self.inlineOutlineCheck,
@@ -2936,17 +2919,12 @@ class AutoRenderInterface(QWidget):
         style.background_opacity = max(0, min(100, self.inlineOpacitySlider.value()))
         if hasattr(self, "inlineBgSizeSlider"):
             style.background_size = max(0, min(20, self.inlineBgSizeSlider.value()))
-        advanced = getattr(self, "_subtitle_style_mode", "basic") == "advanced"
         style.outline_width = self._combo_px_value(self.inlineOutlineSize, 2)
         style.outline_color = self.inlineOutlineColor.property("selectedColor") or "#000000"
         style.shadow_depth = self._combo_px_value(self.inlineShadowSize, 4)
         style.shadow_color = self.inlineShadowColor.property("selectedColor") or "#000000"
-        if advanced:
-            style.outline_enabled = self.inlineOutlineCheck.isChecked()
-            style.shadow_enabled = self.inlineShadowCheck.isChecked()
-        else:
-            style.outline_enabled = style.style in ("outline", "bold")
-            style.shadow_enabled = style.style == "shadow"
+        style.outline_enabled = self.inlineOutlineCheck.isChecked()
+        style.shadow_enabled = self.inlineShadowCheck.isChecked()
         if hasattr(self, "previewFrame"):
             self.previewFrame.set_subtitle_style(style)
         self._update_inline_background_value_labels()
@@ -2995,14 +2973,6 @@ class AutoRenderInterface(QWidget):
             self.previewFrame.set_subtitle_style(style)
         self._update_inline_background_value_labels()
         self._sync_background_control_state()
-        advanced = bool(
-            getattr(style, "shadow_enabled", False)
-            or getattr(style, "outline_width", 2) != 2
-            or str(getattr(style, "outline_color", "#000000")).upper() != "#000000"
-            or getattr(style, "shadow_depth", 4) != 4
-        )
-        self._set_subtitle_style_mode("advanced" if advanced else "basic", update_style=False)
-
     @staticmethod
     def _combo_px_value(combo: QComboBox, default: int) -> int:
         text = combo.currentText() if combo else ""
@@ -3015,34 +2985,6 @@ class AutoRenderInterface(QWidget):
         index = combo.findText(text)
         if index >= 0:
             combo.setCurrentIndex(index)
-
-    def _set_subtitle_style_mode(self, mode: str, *, update_style: bool = True) -> None:
-        mode = "advanced" if mode == "advanced" else "basic"
-        self._subtitle_style_mode = mode
-        if not all(hasattr(self, name) for name in ("basicSubtitleStyleBtn", "advancedSubtitleStyleBtn")):
-            return
-        for button, active in (
-            (self.basicSubtitleStyleBtn, mode == "basic"),
-            (self.advancedSubtitleStyleBtn, mode == "advanced"),
-        ):
-            button.setObjectName("autoTinyActiveButton" if active else "autoTinyButton")
-            button.style().unpolish(button)
-            button.style().polish(button)
-        advanced = mode == "advanced"
-        for widget in (
-            getattr(self, "inlineOutlineCheck", None),
-            getattr(self, "inlineOutlineLabel", None),
-            getattr(self, "inlineOutlineSize", None),
-            getattr(self, "inlineOutlineColor", None),
-            getattr(self, "inlineShadowCheck", None),
-            getattr(self, "inlineShadowLabel", None),
-            getattr(self, "inlineShadowSize", None),
-            getattr(self, "inlineShadowColor", None),
-        ):
-            if widget is not None:
-                widget.setVisible(advanced)
-        if update_style:
-            self._sync_inline_subtitle_style()
 
     def _preview_position_changed(self, x_pct: int, y_pct: int, w_pct: int, h_pct: int) -> None:
         for spin, value in (
@@ -4051,13 +3993,6 @@ class AutoRenderInterface(QWidget):
                 display_status = "Chưa chọn mode" if not has_effective_mode else task.status
                 self.queueTable.setCellWidget(row, 7, self._make_status_progress_widget(task, display_status))
 
-                btn = PushButton("⋮")
-                btn.setObjectName("autoIconButton")
-                btn.setToolTip("Thao tác dòng")
-                btn.setFixedSize(38, 34)
-                btn.setEnabled(not self._is_running())
-                btn.clicked.connect(lambda _checked=False, r=row, anchor=btn: self._show_row_actions(r, anchor))
-                self.queueTable.setCellWidget(row, 8, btn)
         finally:
             self._updating_queue_table = False
         self._sync_queue_header_checkbox()
@@ -4226,8 +4161,8 @@ class AutoRenderInterface(QWidget):
         run_rows = self._rows_for_run_scope()
         if not run_rows:
             InfoBar.warning(
-                "Chưa có video trong phạm vi",
-                "Hãy chọn video hoặc đổi phạm vi sang Tất cả video.",
+                "Không có video hợp lệ",
+                "Hãy thêm video hoặc chọn lại hàng cần chạy.",
                 parent=self,
             )
             return
@@ -4248,7 +4183,7 @@ class AutoRenderInterface(QWidget):
         self._srt_generation_only = bool(srt_only)
         self._active_run_rows = set(run_rows)
         self._set_running(True)
-        self._log(f"Bắt đầu Auto Render ({self._scope_mode()}). Output: {self._session_folder}")
+        self._log(f"Bắt đầu Auto Render ({len(run_rows)} video). Output: {self._session_folder}")
         self._run_next_task()
 
     def _run_next_task(self) -> None:
@@ -4464,12 +4399,7 @@ class AutoRenderInterface(QWidget):
         state.set_video(task.path, metadata)
         snapshot = task.config.get("template_snapshot") or {}
         if not snapshot:
-            template = (
-                self._menu_state
-                if task.config.get("use_menu_template") and self._menu_state is not None
-                else self._template_state
-            )
-            snapshot = self._snapshot_template_state(template)
+            snapshot = self._snapshot_template_state(self._template_state)
         self._apply_template_snapshot(state, snapshot)
         batch_style = task.config.get("batch_subtitle_style")
         if batch_style is not None:
@@ -4479,12 +4409,8 @@ class AutoRenderInterface(QWidget):
         width, height = state.output_dimensions()
         x_pct = task.config.get("subtitle_x_pct", task.config.get("x_pct", 50))
         y_pct = task.config.get("subtitle_y_pct", task.config.get("y_pct", 90))
-        w_pct = task.config.get("subtitle_w_pct", task.config.get("w_pct", 90))
-        h_pct = task.config.get("subtitle_h_pct", task.config.get("h_pct", 18))
         state.subtitle_style.x = width * x_pct / 100
         state.subtitle_style.y = height * y_pct / 100
-        state.subtitle_style.scale_x = max(0.25, min(5.0, state.subtitle_style.scale_x * (w_pct / 90)))
-        state.subtitle_style.scale_y = max(0.25, min(5.0, state.subtitle_style.scale_y * (h_pct / 18)))
         return state
 
     def _read_render_output(self) -> None:
@@ -4545,8 +4471,6 @@ class AutoRenderInterface(QWidget):
             self.inlineBgColorBtn,
             self.inlineOpacitySlider,
             self.inlineBgSizeSlider,
-            self.basicSubtitleStyleBtn,
-            self.advancedSubtitleStyleBtn,
             self.subtitlePositionPreviewCheck,
             self.ocrEditBtn,
             self.inlineOutlineCheck,
@@ -4574,15 +4498,10 @@ class AutoRenderInterface(QWidget):
             self.removeSelectedBtn,
             self.clearSelectedBtn,
             self.refreshQueueBtn,
-            self.bulkActionCombo,
             self.applyCurrentBtn,
             self.applySelectedBtn,
             self.applyAllBtn,
-            self.templateCheck,
             self.renderVideoCheck,
-            self.scopeCurrentCheck,
-            self.scopeSelectedCheck,
-            self.scopeAllCheck,
             self.afterOpenFolderCheck,
             self.afterNotifyCheck,
         ):
@@ -4658,50 +4577,57 @@ class AutoRenderInterface(QWidget):
         static_surface = "#e7f1f8"
         accordion_surface = "#f3f8fc"
         if is_dark:
-            surface = "#0f1e2f"
-            border = "#2a415a"
-            muted = "#a7b9ce"
-            field = "#071725"
-            field_alt = "#0d2033"
-            static_surface = "#10233a"
-            accordion_surface = "rgba(18,34,54,180)"
+            surface = "#102337"
+            border = "#4a7698"
+            muted = "#c8daec"
+            field = "#051321"
+            field_alt = "#0c2238"
+            static_surface = "#142d46"
+            accordion_surface = "rgba(20,45,70,220)"
         self.setStyleSheet(
             f"#AutoRenderInterface {{ background:{bg}; color:{text}; }}"
             f"CardWidget#autoCard {{ background:{surface}; border:1px solid {border}; border-radius:8px; }}"
             f"CardWidget#autoSidePanel {{ background:{surface}; border:1px solid {border}; border-radius:8px; }}"
             f"CardWidget#autoStickySaveCard {{ background:{surface}; border:1px solid {border}; border-radius:8px; }}"
             f"CardWidget#autoInlineCard {{ background:{t['surface_alt']}; border:1px solid {border}; border-radius:8px; }}"
-            f"QLabel#autoSideTitle {{ color:{text}; font-size:13px; font-weight:900; letter-spacing:0px; background:transparent; }}"
+            f"QFrame#autoConfigGroup, QFrame#autoActionSideBox {{ background:{field}; border:1px solid {border}; border-radius:8px; }}"
+            f"QFrame#autoConfigGroup:hover, QFrame#autoActionSideBox:hover {{ border-color:{t['accent']}; }}"
+            f"QFrame#autoPreviewToggleBox {{ background:{t['surface_strong']}; border:1px solid {t['accent']}; border-radius:8px; }}"
+            f"QFrame#autoPreviewToggleBox:hover {{ background:{t['accent_soft']}; }}"
+            f"QLabel#autoSideTitle {{ color:{text}; font-size:14px; font-weight:900; letter-spacing:0px; background:transparent; }}"
             f"QLabel#autoSideChevron {{ color:{muted}; font-size:18px; font-weight:900; background:transparent; }}"
             f"QScrollArea#autoLeftScroll {{ background:transparent; border:none; }}"
             f"QScrollArea#autoLeftScroll QWidget#autoLeftViewport, QWidget#autoLeftContent {{ background:transparent; }}"
-            f"QFrame#autoAccordionSection {{ background:{accordion_surface}; border:1px solid {border}; border-radius:8px; }}"
-            f"QFrame#autoAccordionSection[expanded='true'] {{ background:{t['surface_alt']}; border-color:{border}; }}"
-            f"QFrame#autoAccordionSection[static='true'] {{ background:{static_surface}; border-color:{border}; }}"
-            f"QWidget#autoAccordionHeaderWrap {{ background:transparent; }}"
-            f"QPushButton#autoAccordionHeader {{ background:transparent; border:0px; color:{text}; text-align:left; padding:8px 11px; font-weight:900; min-height:36px; }}"
+            f"QFrame#autoAccordionSection {{ background:{accordion_surface}; border:1px solid {border}; border-radius:8px; margin:2px 0px; }}"
+            f"QFrame#autoAccordionSection[expanded='true'] {{ background:{t['surface_alt']}; border:1px solid {t['accent']}; }}"
+            f"QFrame#autoAccordionSection[static='true'] {{ background:{static_surface}; border:1px solid {t['primary']}; }}"
+            f"QWidget#autoAccordionHeaderWrap {{ background:transparent; border-bottom:1px solid {t['border_soft']}; }}"
+            f"QWidget#autoAccordionHeaderWrap[expanded='true'] {{ border-bottom:1px solid {t['accent']}; }}"
+            f"QPushButton#autoAccordionHeader {{ background:{t['surface_strong']}; border:0px; color:{t['text_soft']}; text-align:left; padding:9px 12px; font-size:13px; font-weight:900; min-height:38px; border-top-left-radius:8px; }}"
+            f"QPushButton#autoAccordionHeader[expanded='true'] {{ background:{t['accent_soft']}; color:{text}; }}"
+            f"QPushButton#autoAccordionHeader[static='true'] {{ background:{t['accent_soft']}; color:{text}; }}"
             f"QPushButton#autoAccordionHeader:hover {{ background:{t['accent_soft']}; color:{text}; }}"
-            f"QLabel#autoAccordionChevron {{ color:{muted}; font-size:18px; font-weight:900; background:transparent; }}"
+            f"QLabel#autoAccordionChevron {{ color:{muted}; font-size:20px; font-weight:900; background:{t['surface_strong']}; border-top-right-radius:8px; }}"
+            f"QLabel#autoAccordionChevron[expanded='true'] {{ color:{t['primary']}; background:{t['accent_soft']}; }}"
             f"QWidget#autoAccordionBody {{ background:transparent; }}"
-            f"QScrollBar:vertical {{ background:transparent; width:8px; margin:2px; }}"
-            f"QScrollBar::handle:vertical {{ background:{t['border']}; border-radius:4px; min-height:36px; }}"
+            f"QScrollBar:vertical {{ background:transparent; width:10px; margin:2px; }}"
+            f"QScrollBar::handle:vertical {{ background:{border}; border-radius:5px; min-height:36px; }}"
             f"QScrollBar::handle:vertical:hover {{ background:{t['accent']}; }}"
             f"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; }}"
             f"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0px; border:none; background:transparent; }}"
-            f"QScrollBar:horizontal {{ background:transparent; height:8px; margin:2px; }}"
-            f"QScrollBar::handle:horizontal {{ background:{t['border']}; border-radius:4px; min-width:36px; }}"
+            f"QScrollBar:horizontal {{ background:transparent; height:10px; margin:2px; }}"
+            f"QScrollBar::handle:horizontal {{ background:{border}; border-radius:5px; min-width:36px; }}"
             f"QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background:transparent; }}"
             f"QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width:0px; border:none; background:transparent; }}"
             f"QSplitter#autoMainSplitter::handle {{ background:{t['border_soft']}; border-left:1px solid {border}; border-right:1px solid {border}; margin:8px 2px; border-radius:4px; }}"
             f"QSplitter#autoMainSplitter::handle:hover {{ background:{t['accent']}; border-color:{t['accent']}; }}"
             f"QLabel#autoSectionTitle {{ color:{text}; font-size:14px; font-weight:900; background:transparent; }}"
-            f"QLabel#autoSectionHint, QLabel#autoHelper {{ color:{muted}; font-size:12px; background:transparent; }}"
-            f"QLabel#autoMiniTitle {{ color:{text}; font-size:12px; font-weight:900; background:transparent; margin-top:4px; }}"
-            f"QLabel#autoQueueEmpty {{ color:{muted}; background:{preview}; border:1px dashed {t['border_soft']}; border-radius:8px; padding:18px; font-size:13px; }}"
+            f"QLabel#autoSectionHint, QLabel#autoHelper {{ color:{muted}; font-size:12px; font-weight:600; background:transparent; }}"
+            f"QLabel#autoMiniTitle {{ color:{t['text_soft']}; font-size:12px; font-weight:900; background:transparent; margin-top:4px; }}"
+            f"QLabel#autoQueueEmpty {{ color:{muted}; background:{preview}; border:1px dashed {border}; border-radius:8px; padding:18px; font-size:13px; font-weight:700; }}"
             f"QLabel#autoDropTitle {{ color:{t['text_soft']}; font-size:13px; font-weight:800; background:transparent; }}"
             f"QFrame#autoDropZone {{ background:{preview}; border:1px dashed {border}; border-radius:8px; }}"
-            f"QFrame#autoSubtitleImportBox {{ background:{field_alt}; border:1px dashed {border}; border-radius:8px; }}"
-            f"QFrame#autoSubtitleControlCard {{ background:transparent; border:0px; }}"
+            f"QFrame#autoSubtitleImportBox {{ background:{field}; border:1px dashed {t['accent']}; border-radius:8px; }}"
             f"QLabel#autoSubtitleMiniPreview {{ background:rgba(255,255,255,22); color:{text}; border:1px dashed {t['accent']}; border-radius:7px; font-size:15px; font-weight:900; letter-spacing:0px; }}"
             f"QPushButton#autoSubtitleControlButton {{ background:{t['accent_soft']}; color:{t['primary']}; border:1px solid {t['accent']}; }}"
             f"QPushButton#autoTinyButton {{ min-height:30px; padding:5px 10px; border-radius:7px; }}"
@@ -4714,10 +4640,10 @@ class AutoRenderInterface(QWidget):
             f"QStackedWidget#autoInlineModePanel {{ background:{field_alt}; border:1px solid {border}; border-radius:8px; padding:8px; }}"
             f"QLineEdit, QComboBox, QSpinBox, QTableWidget, QPlainTextEdit {{"
             f" background:{field}; color:{text}; border:1px solid {border}; border-radius:7px;"
-            " selection-background-color:#29c7d8; padding:7px 10px; min-height:36px; }"
+            " selection-background-color:#29c7d8; selection-color:#061117; padding:7px 10px; min-height:36px; font-weight:600; }"
             f"QComboBox {{ padding-right:34px; }}"
             f"QComboBox:hover, QLineEdit:hover, QSpinBox:hover {{ border-color:{t['accent']}; background:{field_alt}; }}"
-            f"QComboBox:disabled {{ background:{t['disabled_bg']}; color:{t['disabled_text']}; border-color:{t['border_soft']}; }}"
+            f"QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled {{ background:{t['disabled_bg']}; color:{t['disabled_text']}; border-color:{t['border_soft']}; }}"
             f"QComboBox QAbstractItemView {{ background:{field_alt}; color:{text}; border:1px solid {border};"
             " border-radius:8px; padding:4px; outline:0px; selection-background-color:#1f6f84; }}"
             f"QComboBox::drop-down {{ border:0px; border-left:1px solid {border}; width:34px; background:{t['surface_strong']}; border-top-right-radius:7px; border-bottom-right-radius:7px; }}"
@@ -4730,7 +4656,7 @@ class AutoRenderInterface(QWidget):
             f"QCheckBox#autoHeaderSelectAll::indicator {{ width:18px; height:18px; border:1px solid {t['accent']}; border-radius:5px; background:{field}; }}"
             f"QCheckBox#autoHeaderSelectAll::indicator:checked {{ background:{t['primary']}; border-color:{t['primary']}; }}"
             f"QCheckBox#autoHeaderSelectAll::indicator:indeterminate {{ background:{t['warning']}; border-color:{t['warning']}; }}"
-            f"QHeaderView::section, QTableWidget#autoQueueTable QHeaderView::section {{ background:{'#091727' if is_dark else '#e8f0f7'}; color:{text}; padding:8px; border:0; border-right:1px solid {border}; font-weight:800; min-height:38px; }}"
+            f"QHeaderView::section, QTableWidget#autoQueueTable QHeaderView::section {{ background:{t['surface_strong']}; color:{text}; padding:8px; border:0; border-right:1px solid {border}; border-bottom:1px solid {border}; font-weight:900; min-height:38px; }}"
             f"QFrame#autoPreviewFrame {{ background:{preview}; border:1px solid {border}; border-radius:8px; }}"
             f"QWidget#autoVideoPreview {{ background:{preview}; border:1px solid {border}; border-radius:8px; }}"
             f"QWidget#autoVideoPreview CardWidget#videoContainer {{ background:{preview}; border:1px solid {border}; border-radius:8px; }}"
@@ -4738,14 +4664,22 @@ class AutoRenderInterface(QWidget):
             f"QLabel#autoPreviewTime {{ color:{muted}; font-family:Consolas; font-size:12px; background:transparent; }}"
             f"QLabel#autoPreviewLabel {{ color:{muted}; font-size:14px; background:transparent; }}"
             f"QLabel#autoSampleSubtitleLabel {{ color:#ffffff; background:rgba(40,44,50,165); border:1px dashed rgba(245,250,255,190); border-radius:2px; font-weight:900; letter-spacing:0px; }}"
-            f"QPushButton {{ background:{t['surface_strong']}; color:{text}; border:1px solid {border}; border-radius:7px; font-weight:700; min-height:32px; padding:6px 12px; }}"
-            f"QPushButton:hover {{ background:{t['accent_soft']}; border-color:{t['accent']}; }}"
+            f"QPushButton {{ background:{t['surface_strong']}; color:{text}; border:1px solid {border}; border-radius:8px; font-weight:800; min-height:34px; padding:7px 13px; }}"
+            f"QPushButton:hover {{ background:{t['accent_soft']}; color:{text}; border-color:{t['accent']}; }}"
             f"QPushButton:disabled {{ background:{t['disabled_bg']}; color:{t['disabled_text']}; border-color:{t['border_soft']}; }}"
+            f"PrimaryPushButton {{ background:{t['primary']}; color:#061117; border:1px solid {t['primary']}; border-radius:8px; font-weight:900; }}"
+            f"PrimaryPushButton:disabled {{ background:{t['disabled_bg']}; color:{t['disabled_text']}; border:1px solid {t['border_soft']}; }}"
             f"QPushButton#autoSecondaryButton {{ background:{t['surface_strong']}; color:{t['text_soft']}; border:1px solid {border}; }}"
             f"QPushButton#autoAddButton {{ background:{field_alt}; color:{t['primary']}; border:1px solid {t['accent']}; }}"
             f"QPushButton#autoDangerButton {{ background:rgba(255,83,100,34); color:{t['danger']}; border:1px solid rgba(255,83,100,135); }}"
+            f"QPushButton#autoPrimaryButton {{ background:{t['primary']}; color:#061117; border:1px solid {t['primary']}; border-radius:8px; font-weight:900; min-height:38px; }}"
+            f"QPushButton#autoPrimaryButton:disabled {{ background:{t['disabled_bg']}; color:{t['disabled_text']}; border:1px solid {t['border_soft']}; }}"
             f"QPushButton#autoRunButton {{ background:{t['primary']}; color:#061117; border:1px solid {t['primary']}; border-radius:7px; font-size:15px; font-weight:900; min-height:42px; }}"
+            f"QPushButton#autoRunButton:disabled {{ background:{t['disabled_bg']}; color:{t['disabled_text']}; border:1px solid {t['border_soft']}; }}"
+            f"PrimaryPushButton#autoRunButton {{ background:{t['primary']}; color:#061117; border:1px solid {t['primary']}; border-radius:7px; font-size:15px; font-weight:900; min-height:42px; }}"
+            f"PrimaryPushButton#autoRunButton:disabled {{ background:{t['disabled_bg']}; color:{t['disabled_text']}; border:1px solid {t['border_soft']}; }}"
             f"QPushButton#autoStopButton {{ background:{t['disabled_bg']}; color:{t['muted']}; border-color:{t['border_soft']}; }}"
+            f"QPushButton#autoStopButton:enabled {{ background:rgba(255,83,100,34); color:{t['danger']}; border:1px solid rgba(255,83,100,135); }}"
             f"QPushButton#autoIconButton {{ min-width:34px; max-width:40px; padding:4px; }}"
             f"QSlider::groove:horizontal {{ height:4px; background:{t['border_soft']}; border-radius:2px; }}"
             f"QSlider::sub-page:horizontal {{ background:{t['primary']}; border-radius:2px; }}"
@@ -4761,11 +4695,11 @@ class AutoRenderInterface(QWidget):
             f"QLabel#autoStatusText_accent {{ color:{t['accent']}; font-weight:900; background:transparent; }}"
             f"QLabel#autoStatusText_warning {{ color:{t['warning']}; font-weight:900; background:transparent; }}"
             f"QLabel#autoStatusText_danger {{ color:{t['danger']}; font-weight:900; background:transparent; }}"
-            f"QLabel#autoSummaryPill_muted {{ background:{field_alt}; color:{muted}; border:1px solid {border}; border-radius:8px; padding:5px 8px; font-weight:800; }}"
-            f"QLabel#autoSummaryPill_success {{ background:rgba(77,222,128,24); color:{t['success']}; border:1px solid rgba(77,222,128,96); border-radius:8px; padding:5px 8px; font-weight:800; }}"
-            f"QLabel#autoSummaryPill_accent {{ background:rgba(53,215,233,26); color:{t['accent']}; border:1px solid rgba(53,215,233,96); border-radius:8px; padding:5px 8px; font-weight:800; }}"
-            f"QLabel#autoSummaryPill_warning {{ background:rgba(255,206,72,24); color:{t['warning']}; border:1px solid rgba(255,206,72,96); border-radius:8px; padding:5px 8px; font-weight:800; }}"
-            f"QLabel#autoSummaryPill_danger {{ background:rgba(255,83,100,24); color:{t['danger']}; border:1px solid rgba(255,83,100,96); border-radius:8px; padding:5px 8px; font-weight:800; }}"
+            f"QLabel#autoSummaryPill_muted {{ background:{field_alt}; color:{text}; border:1px solid {border}; border-radius:8px; padding:7px 8px; font-weight:900; }}"
+            f"QLabel#autoSummaryPill_success {{ background:rgba(77,222,128,34); color:{t['success']}; border:1px solid rgba(77,222,128,140); border-radius:8px; padding:7px 8px; font-weight:900; }}"
+            f"QLabel#autoSummaryPill_accent {{ background:rgba(53,215,233,36); color:{t['accent']}; border:1px solid rgba(53,215,233,150); border-radius:8px; padding:7px 8px; font-weight:900; }}"
+            f"QLabel#autoSummaryPill_warning {{ background:rgba(255,206,72,34); color:{t['warning']}; border:1px solid rgba(255,206,72,145); border-radius:8px; padding:7px 8px; font-weight:900; }}"
+            f"QLabel#autoSummaryPill_danger {{ background:rgba(255,83,100,34); color:{t['danger']}; border:1px solid rgba(255,83,100,150); border-radius:8px; padding:7px 8px; font-weight:900; }}"
             f"QLabel#autoStatusPill_muted {{ color:{muted}; background:{field_alt}; border:1px solid {border}; border-radius:8px; padding:4px 10px; font-weight:800; }}"
             f"QLabel#autoStatusPill_success {{ color:{t['success']}; background:rgba(77,222,128,24); border:1px solid rgba(77,222,128,96); border-radius:8px; padding:4px 10px; font-weight:800; }}"
             f"QLabel#autoStatusPill_accent {{ color:{t['accent']}; background:rgba(53,215,233,26); border:1px solid rgba(53,215,233,96); border-radius:8px; padding:4px 10px; font-weight:800; }}"
@@ -4778,17 +4712,17 @@ class AutoRenderInterface(QWidget):
             self.queueTable.viewport().setStyleSheet(f"background:{preview}; color:{text};")
             self.queueTable.horizontalHeader().setStyleSheet(
                 "QHeaderView::section {"
-                f"background:{'#091727' if is_dark else '#e8f0f7'};"
+                f"background:{t['surface_strong']};"
                 f"color:{text};"
-                f"border:0px; border-right:1px solid {border};"
-                "padding:9px; font-weight:800;"
+                f"border:0px; border-right:1px solid {border}; border-bottom:1px solid {border};"
+                "padding:9px; font-weight:900;"
                 "}"
             )
         if hasattr(self, "leftScroll"):
             self.leftScroll.viewport().setStyleSheet("background:transparent;")
             self.leftScroll.verticalScrollBar().setStyleSheet(
-                "QScrollBar:vertical { background:transparent; width:8px; margin:2px; }"
-                f"QScrollBar::handle:vertical {{ background:{border}; border-radius:4px; min-height:36px; }}"
+                "QScrollBar:vertical { background:transparent; width:10px; margin:2px; }"
+                f"QScrollBar::handle:vertical {{ background:{border}; border-radius:5px; min-height:36px; }}"
                 f"QScrollBar::handle:vertical:hover {{ background:{t['accent']}; }}"
                 "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background:transparent; }"
                 "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0px; background:transparent; }"

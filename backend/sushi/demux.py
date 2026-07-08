@@ -4,6 +4,7 @@ import subprocess
 from collections import namedtuple
 import logging
 import bisect
+from pathlib import Path
 
 import imageio_ffmpeg
 from .common import SushiError, get_extension
@@ -12,7 +13,34 @@ from . import chapters
 MediaStreamInfo = namedtuple('MediaStreamInfo', ['id', 'info', 'default', 'title'])
 SubtitlesStreamInfo = namedtuple('SubtitlesStreamInfo', ['id', 'info', 'type', 'default', 'title'])
 MediaInfo = namedtuple('MediaInfo', ['video', 'audio', 'subtitles', 'chapters'])
-ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
+APP_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _bundled_tool_path(name):
+    executable = f"{name}.exe" if os.name == "nt" else name
+    candidates = [
+        APP_ROOT / "ffmpeg" / "bin" / executable,
+        APP_ROOT / "tools" / "bin" / executable,
+        APP_ROOT / "backend" / "tools" / "bin" / executable,
+        APP_ROOT / "backend" / "sushi" / "bin" / executable,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _required_bundled_tool(name):
+    tool_path = _bundled_tool_path(name)
+    if tool_path:
+        return tool_path
+    raise SushiError(
+        f"{name} is not bundled with the app. Add it under tools/bin or disable "
+        "the feature that requires it."
+    )
+
+
+ffmpeg_path = _bundled_tool_path("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
 
 class FFmpeg(object):
     @staticmethod
@@ -106,7 +134,12 @@ class FFmpeg(object):
 class MkvToolnix(object):
     @classmethod
     def extract_timecodes(cls, mkv_path, stream_idx, output_path):
-        args = ['mkvextract', 'timecodes_v2', mkv_path, '{0}:{1}'.format(stream_idx, output_path)]
+        args = [
+            _required_bundled_tool('mkvextract'),
+            'timecodes_v2',
+            mkv_path,
+            '{0}:{1}'.format(stream_idx, output_path)
+        ]
         subprocess.call(args)
 
 
@@ -126,7 +159,10 @@ class SCXviD(object):
             raise
 
         try:
-            scxvid_process = subprocess.Popen(['SCXvid', log_path], stdin=ffmpeg_process.stdout)
+            scxvid_process = subprocess.Popen(
+                [_required_bundled_tool('SCXvid'), log_path],
+                stdin=ffmpeg_process.stdout
+            )
         except OSError as e:
             ffmpeg_process.kill()
             if e.errno == 2:

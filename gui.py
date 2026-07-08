@@ -186,7 +186,7 @@ class ImDsutApp(MSFluentWindow):
             f"background:{tokens['window']}; border-bottom:1px solid {tokens['border']};"
         )
         self._shell_logo.setStyleSheet(
-            "font-size:18px; font-weight:900; letter-spacing:.4px;"
+            "font-size:18px; font-weight:900; letter-spacing:0px;"
             f"color:{tokens['text']}; background:transparent;"
         )
         self.themeButton.setText("Chế độ sáng" if dark else "Chế độ tối")
@@ -197,12 +197,12 @@ class ImDsutApp(MSFluentWindow):
                 " background:transparent;"
                 f" color:{tokens['text_soft']};"
                 " border:1px solid transparent;"
-                " border-radius:0px; padding:8px 15px; font-weight:800;"
+                " border-radius:8px; padding:8px 15px; font-weight:800;"
                 "}"
-                f"SegmentedItem:hover {{ background:{tokens['surface']}; border-color:transparent; }}"
+                f"SegmentedItem:hover {{ background:{tokens['surface_alt']}; border-color:{tokens['border_soft']}; }}"
                 "SegmentedItem:checked {"
-                f" background:transparent; color:{tokens['text']};"
-                " border:1px solid transparent;"
+                f" background:{tokens['surface_strong']}; color:{tokens['text']};"
+                f" border:1px solid {tokens['border']};"
                 " border-bottom:3px solid #35d6e7;"
                 "}"
             )
